@@ -1,22 +1,229 @@
 # Grid
 
-A data table on [DataTables 3](https://datatables.net/): sorting, search, column filters, column totals and row groups, inline editing, columns the user can show or hide, row actions, row selection with bulk actions, paging and export, client-side or server-side.
+A data table on [DataTables 3](https://datatables.net/): sorting, search, column filters, column totals and row groups, inline editing, columns the user can show or hide, row actions, row selection with bulk actions, paging and export. Rows are rendered by PHP, or loaded by Ajax from your endpoint, a page at a time ([Loading rows by Ajax](#loading-rows-by-ajax)).
 
 <Demo name="grid" :min-height="640" />
 
 <<< @/demos/grid.php
 
-## Client-side or server-side
+## Client-side or Ajax (server-side)
 
-- **Client-side**: pass the rows with `rows()`. PHP renders them in the table, and the browser sorts, searches and pages them. Good for up to a few hundred rows.
-- **Server-side**: pass an endpoint with `url()`, and answer it with `respond()` using the same grid definition (see [Data endpoints](../guide/data#grid)). The browser asks for one page at a time.
+A grid gets its rows in one of two ways:
+
+| | Client-side: `rows()` | Ajax (server-side): `url()` |
+|---|---|---|
+| Where the rows come from | PHP renders them in the page | Your endpoint, one page per request |
+| Who sorts, searches, filters and pages | The browser | Your endpoint, with `respond()` |
+| Without JavaScript | The rows show | The table is empty |
+| Good for | Up to a few hundred rows | Any number of rows |
+
+Every feature on this page works both ways: filters, totals and groups, row actions, selection, inline editing, columns to show or hide, export (of the page shown).
+
+## Loading rows by Ajax
+
+`url()` turns on DataTables' [`ajax`](https://datatables.net/reference/option/ajax) and [`serverSide`](https://datatables.net/reference/option/serverSide) options: on each page, sort, search or filter, the browser asks your endpoint for the rows to show. The endpoint answers with `respond()`, called on **the same grid definition** as the page: it then accepts only the declared columns, sorts only the sortable ones, and returns only the declared fields.
+
+Put the definition in one place, a method or a function, and use it in both routes:
+
+::: code-group
+
+```php [Laravel]
+use App\Models\Member;
+use Caelrik\Ui\Adapters\Laravel\EloquentDataSource;
+use Caelrik\Ui\Components\Grid;
+use Caelrik\Ui\Components\Grid\Column;
+use Illuminate\Http\Request;
+
+final class MemberController extends Controller
+{
+    private function grid(): Grid
+    {
+        return Grid::make('members')
+            ->caption('Members')
+            ->url(route('members.data'))              // Ajax: the rows come from this route
+            ->column('id', 'ID', static fn (Column $c) => $c->hidden()->searchable(false))
+            ->column('name', 'Name')
+            ->column('email', 'E-mail')
+            ->column('city', 'City')
+            ->pageSize(25);
+    }
+
+    // GET /members: the page, with an empty table
+    public function index()
+    {
+        return view('members.index', ['grid' => $this->grid()]);   // <x-caelrik :component="$grid" />
+    }
+
+    // GET /members/data: one page of rows, as JSON
+    public function data(Request $request)
+    {
+        return response()->json($this->grid()->respond(new EloquentDataSource(Member::query()), $request->query()));
+    }
+}
+
+// routes/web.php
+Route::get('/members', [MemberController::class, 'index'])->name('members');
+Route::get('/members/data', [MemberController::class, 'data'])->name('members.data');
+```
+
+```php [Symfony]
+use App\Repository\MemberRepository;
+use Caelrik\Ui\Adapters\Symfony\DoctrineDataSource;
+use Caelrik\Ui\Components\Grid;
+use Caelrik\Ui\Components\Grid\Column;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+#[Route('/members')]
+final class MemberController extends AbstractController
+{
+    private function grid(): Grid
+    {
+        return Grid::make('members')
+            ->caption('Members')
+            ->url($this->generateUrl('members_data'))  // Ajax: the rows come from this route
+            ->column('id', 'ID', static fn (Column $c) => $c->hidden()->searchable(false))
+            ->column('name', 'Name')
+            ->column('email', 'E-mail')
+            ->column('city', 'City')
+            ->pageSize(25);
+    }
+
+    // GET /members: the page, with an empty table
+    #[Route('', name: 'members')]
+    public function index(): Response
+    {
+        return $this->render('members/index.html.twig', ['grid' => $this->grid()]);   // {{ caelrik(grid) }}
+    }
+
+    // GET /members/data: one page of rows, as JSON
+    #[Route('/data', name: 'members_data')]
+    public function data(Request $request, MemberRepository $members): JsonResponse
+    {
+        // Scalar fields, named like the columns (map other names with fieldMap).
+        $qb = $members->createQueryBuilder('m')->select('m.id, m.name, m.email, m.city');
+
+        return $this->json($this->grid()->respond(new DoctrineDataSource($qb), $request->query->all()));
+    }
+}
+```
+
+```php [Plain PHP]
+use Caelrik\Ui\Components\Grid;
+use Caelrik\Ui\Components\Grid\Column;
+use Caelrik\Ui\Data\ArrayDataSource;
+
+function membersGrid(): Grid
+{
+    return Grid::make('members')
+        ->caption('Members')
+        ->url('/members.php?data=1')                   // Ajax: the rows come from this URL
+        ->column('id', 'ID', static fn (Column $c) => $c->hidden()->searchable(false))
+        ->column('name', 'Name')
+        ->column('email', 'E-mail')
+        ->column('city', 'City')
+        ->pageSize(25);
+}
+
+// members.php?data=1: one page of rows, as JSON
+if (isset($_GET['data'])) {
+    $rows = $pdo->query('SELECT id, name, email, city FROM members')->fetchAll(PDO::FETCH_ASSOC);
+    header('Content-Type: application/json');
+    echo json_encode(membersGrid()->respond(new ArrayDataSource($rows), $_GET));
+    exit;
+}
+
+// members.php: the page, with an empty table
+echo membersGrid();
+```
+
+:::
+
+`ArrayDataSource` pages an array in PHP: fine for a few thousand rows. For more, use `EloquentDataSource` or `DoctrineDataSource`, which page, sort, search, filter and total in the database, or [a data source of your own](../guide/data#data-sources).
+
+### What the browser sends and gets
+
+On each draw, the grid sends a `GET` to its URL with DataTables' parameters, plus its [column filters](#column-filters) as `filter[...]` when it has some:
+
+```
+GET /members/data?draw=3&start=25&length=25&order[0][column]=1&order[0][dir]=asc
+                 &columns[1][data]=name&search[value]=ada
+```
+
+`respond()` reads them and answers with one page, and the counts DataTables needs for its pager:
+
+```json
+{
+  "data": [{ "id": 7, "name": "Ada Lovelace", "email": "ada@example.com", "city": "London" }],
+  "meta": { "page": 2, "perPage": 25, "total": 250, "filtered": 26, "draw": 3, "sort": [{ "field": "name", "direction": "asc" }], "search": "ada" }
+}
+```
+
+[Data endpoints](../guide/data#grid) describes the whole request and answer, and how column filters, totals and groups travel.
+
+### Good to know
+
+- **The page and the endpoint must build the same grid.** A column only on the page cannot be sorted, searched or returned by the endpoint.
+- **Columns that actions, selection or inline editing need**, such as `id`, must be columns of the grid: `respond()` returns nothing else. Make them `hidden()`.
+- **Protect the endpoint** like the page, with your framework's middleware, voters or policies: `respond()` does no authorization. Scope the query to what the user may see, e.g. `Member::where('team_id', $user->team_id)`.
+- **Searchable columns**: the search box looks in every column that is `searchable()`, the default. Turn it off for columns where a text search makes no sense, such as keys (`searchable(false)` above), numbers or dates.
+- **Select the columns' fields** in the query, under the columns' names: a field missing from the rows shows as an empty cell. With Doctrine, select scalar fields rather than entities, and map other names with `fieldMap` (see [Symfony](../guide/symfony)).
+- **The table is empty without JavaScript**, because its rows come from the endpoint. Use `rows()` if the rows must show without it.
+- **Reload the rows** from your own script, e.g. after a change made elsewhere on the page. The DataTables instance is on the table element once the grid is ready:
+
+  ```js
+  document.getElementById('members').caelrik.ajax.reload(null, false);   // false: stay on this page
+  ```
+
+- **Other DataTables `ajax` settings**, such as extra headers, go through `options()`, which is applied last:
+
+  ```php
+  $grid->options(['ajax' => ['headers' => ['X-Tenant' => $tenant]]]);
+  ```
+
+### Ajax with inline editing
+
+The two work together: rows come from `url()`, changes go to `inlineEdit()`. Add the key column the edit URL uses, hidden:
 
 ```php
-$grid = Grid::make('users')->caption('Users')->url('/users/data')->column('name')->column('email', 'E-mail');
+use Caelrik\Ui\Components\Grid\Editor;
+use Caelrik\Ui\Data\InvalidCellEdit;
 
-// GET /users/data
-echo json_encode($grid->respond(new ArrayDataSource($rows), $_GET));
+private function grid(): Grid
+{
+    return Grid::make('members')
+        ->caption('Members')
+        ->url(route('members.data'))
+        ->column('id', 'ID', static fn (Column $c) => $c->hidden())
+        ->column('name', 'Name', static fn (Column $c) => $c->editable(Editor::text(60)->required()))
+        ->column('role', 'Role', static fn (Column $c) => $c->editable(Editor::select(['admin' => 'Admin', 'member' => 'Member'])))
+        ->inlineEdit('/members/{id}')                // {id} takes the row's value
+        ->csrf(csrf_token());
+}
+
+// PATCH /members/{member}
+public function update(Request $request, Member $member)
+{
+    try {
+        $edit = $this->grid()->cellEdit($request->post());
+        $member->update([$edit->field => $edit->value]);
+
+        return response()->json($edit->answer());
+    } catch (InvalidCellEdit $refusal) {
+        return response()->json($refusal->toArray(), 422);
+    }
+}
+
+// routes/web.php
+Route::patch('/members/{member}', [MemberController::class, 'update'])->name('members.update');
 ```
+
+Write `{id}` in a plain path, not through `route()` or `generateUrl()`: they encode the braces (`%7Bid%7D`), and the grid no longer finds the placeholder. With a prefix, join it: `url('/admin/members') . '/{id}'`.
+
+[Inline editing](#inline-editing) describes the editors, the request and the answer.
 
 ## Options
 
@@ -26,7 +233,7 @@ echo json_encode($grid->respond(new ArrayDataSource($rows), $_GET));
 | `addColumn(Column ...$columns)` | Adds prepared columns (`Column::make('email', 'E-mail')`). |
 | `caption($caption, $visuallyHidden = false)` | The table's caption, which names it for screen readers. Always set one. |
 | `rows(iterable $rows)` | Client-side data: arrays or objects with the column fields (dot notation for nested values). |
-| `url($url)` | Server-side mode. |
+| `url($url)` | Loads the rows by Ajax from this endpoint, which answers with `respond()` (see [Loading rows by Ajax](#loading-rows-by-ajax)). |
 | `pageSize($size)`, `pageSizes([10, 25, 50])` | Rows per page, and the choices offered. |
 | `searchable(false)` | Hides the search box. |
 | `export('copy', 'csv', 'print')` | Export buttons. |
