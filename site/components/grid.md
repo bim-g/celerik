@@ -1,6 +1,6 @@
 # Grid
 
-A data table on [DataTables 3](https://datatables.net/): sorting, search, column filters, column totals and row groups, inline editing, columns the user can show or hide, row actions, row selection with bulk actions, paging and export. Rows are rendered by PHP, or loaded by Ajax from your endpoint, a page at a time ([Loading rows by Ajax](#loading-rows-by-ajax)).
+A data table on [DataTables 3](https://datatables.net/): sorting, search, column filters, column totals and row groups, inline editing and new rows, columns the user can show or hide, row actions, row selection with bulk actions, paging and export. Rows are rendered by PHP, or loaded by Ajax from your endpoint, a page at a time ([Loading rows by Ajax](#loading-rows-by-ajax)).
 
 <Demo name="grid" :min-height="640" />
 
@@ -239,13 +239,14 @@ Write `{id}` in a plain path, not through `route()` or `generateUrl()`: they enc
 | `export('copy', 'csv', 'print')` | Export buttons. |
 | `actions(Action ...$actions)` | Buttons for each row, in a last column (see [Row actions](#row-actions)). |
 | `inlineEdit($url, $method = 'PATCH')`, `csrf($token)` | Where cell changes are saved, and the CSRF token sent with them (see [Inline editing](#inline-editing)). |
+| `addRows($url, $method = 'POST')` | An Add row button, for new rows typed with the inline editors; needs `inlineEdit()` (see [Adding rows](#adding-rows)). |
 | `groupBy($field)` | Groups the rows by a column, with a heading row per group (see [Totals and groups](#totals-and-groups)). |
 | `emptyState($title, $description = null, $action = null)` | What the grid shows when it has no rows (see [Empty states](#empty-states)). |
 | `columnToggle($enabled = true, $remember = true)` | A Columns menu to show or hide columns (see [Columns the user can show or hide](#columns-the-user-can-show-or-hide)). |
 | `selectable($key = 'id', $name = 'ids')` | A checkbox per row (see [Row selection](#row-selection-and-bulk-actions)). |
 | `bulkActions(Action ...$actions)` | Request actions for the selected rows, in a bar above the table. |
 | `rowTitle($field)` | The field that names a row in its buttons' and checkbox's accessible names. Default: the first visible column. |
-| `labels([...])` | Translates the filter bar, the actions column and the selection: `filters`, `any`, `yes`, `no`, `from`, `to`, `clear`, `actions`, `select`, `selectAll`, `selected` (with `{count}`), `noneSelected`, `bulkActions`, `columns`, `showColumns`, `empty`, `noMatches`, `reset`, the totals' `sum`, `avg`, `count`, `min`, `max`, the groups' `groupRow` and `groupRows` (with `{count}`) and `noGroup`, the number separators `decimal` and `thousands`, and inline editing's `edit` and `editField` (with `{column}` and `{row}`), `saved`, `editFailed`, `required`, `invalid`, `tooLong`, `tooLow` and `tooHigh`. |
+| `labels([...])` | Translates the filter bar, the actions column and the selection: `filters`, `any`, `yes`, `no`, `from`, `to`, `clear`, `actions`, `select`, `selectAll`, `selected` (with `{count}`), `noneSelected`, `bulkActions`, `columns`, `showColumns`, `empty`, `noMatches`, `reset`, the totals' `sum`, `avg`, `count`, `min`, `max`, the groups' `groupRow` and `groupRows` (with `{count}`) and `noGroup`, the number separators `decimal` and `thousands`, inline editing's `edit` and `editField` (with `{column}` and `{row}`), `saved`, `editFailed`, `required`, `invalid`, `tooLong`, `tooLow` and `tooHigh`, and new rows' `add`, `newRow` (the `{row}` in their fields' names, "the new row"), `saveRow`, `cancelRow`, `added` and `addFailed`. |
 | `options([...])` | Raw DataTables options, applied last. |
 
 ### Columns
@@ -369,6 +370,40 @@ try {
 - **The answer**: `{"value": ...}` sets the cell to the value as saved, e.g. rounded. A `message` is shown in a toast; without one, "Role of Ada Lovelace saved." is announced. The cell fires `caelrik:edit` with `{field, value, ok, status}`.
 - **Totals** of a client-side grid follow the change. A server-side grid's totals come with its next page of rows.
 - **Without JavaScript**, cells show their values and no edit button.
+
+## Adding rows
+
+With inline editing on, `addRows()` adds an **Add row** button above the table. It opens a new row at the top, with the editor of each editable column, and Save and Cancel buttons. Try it in the demo above.
+
+```php
+$grid = Grid::make('crew')
+    ->column('id', 'ID', static fn (Column $c) => $c->hidden())
+    ->column('name', 'Name', static fn (Column $c) => $c->editable(Editor::text(60)->required()))
+    ->column('role', 'Role', static fn (Column $c) => $c->editable(Editor::select(['eng' => 'Engineer', 'dir' => 'Director'])))
+    ->column('team', 'Team')                          // not editable: empty in the new row
+    ->inlineEdit('/crew/{id}')
+    ->addRows('/crew')                                // needs inlineEdit()
+    ->csrf($token);
+
+// POST /crew
+try {
+    $row = $grid->newRow($_POST);                     // every editable column, each checked by its editor
+    $id = $crew->insert($row->values);                // ['name' => 'Ada', 'role' => 'eng']
+    echo json_encode($row->answer(['id' => $id, 'team' => 'Core'] + $row->values));   // {"data": {...}}
+} catch (InvalidNewRow $refusal) {
+    http_response_code(422);
+    echo json_encode($refusal->toArray());            // {"message": ..., "errors": {"name": [...], "role": [...]}}
+}
+```
+
+- **Inline editing is required**: the new row is typed with the editable columns' editors, so `addRows()` without `inlineEdit()` throws a `LogicException`. Columns that are not editable stay empty in the new row; fill them in your answer.
+- **From the keyboard**: the button opens the row and focuses its first field. Each field is named after its column ("Name of the new row"). **Enter** in a field, or **Save**, saves; **Escape**, or **Cancel**, removes the row. Focus then goes back to the button. While the row is open, the button focuses it again instead of opening a second one.
+- **Checked twice**: the browser checks every value with its editor's rules before sending them, and `newRow()` checks them again. Each refused value gets its message under its field (`aria-describedby`), and focus goes to the first one. Your endpoint's refusals are shown the same way: `errors[field]`, or Laravel's `errors["values.field"]`, else `message`.
+- **The request** is a form-encoded `POST` to the `addRows()` URL, with `values[field]` for each editable column, the `csrf()` field and header, and `_method` when the method is not `POST`. PHP reads it in `$_POST['values']`.
+- **The answer**: `{"data": {...}}` is the row as saved. **Give every field the grid needs**: its key (`id`), so that its edit and action buttons and its checkbox work, and the columns the user did not type. `$row->answer($saved, 'Ada joined the crew.')` adds a message, shown in a toast; without one, "Row added." is announced.
+- **Then**, a client-side grid adds the row where its sorting puts it, and its totals and search include it. A server-side grid reloads its page. The table fires `caelrik:add` with `{ok, status, data}`.
+- **The row stays open** while the table is sorted, searched or paged, and keeps what was typed. Columns hidden with the Columns menu have no field until they are shown again.
+- **Check that the user may add rows**, as for any other request: `newRow()` only checks the values.
 
 ## Empty states
 

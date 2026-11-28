@@ -102,6 +102,21 @@ field=role&value=dir&_method=PATCH&_token=…
 
 Check that the user may change the row, as for any other request: `cellEdit()` only checks the column and the value.
 
+## New rows
+
+A grid with [new rows](../components/grid#adding-rows) sends each one to its `addRows()` URL as a form-encoded `POST`, with a value for each editable column:
+
+```
+values[name]=Ada&values[role]=eng&_token=…
+```
+
+`$grid->newRow($_POST)` returns a `NewRow` with the `values` of the editable columns, each typed as its editor reads it, or throws `InvalidNewRow` with a message for each refused field. Other fields are ignored. Answer:
+
+- `200` or `201` with `$row->answer($saved)`: `{"data": {"id": 9, "name": "Ada", "role": "eng"}}`, the row as saved, with its key and the columns the user did not type; `$row->answer($saved, 'Ada joined.')` adds a message;
+- `422` with `$refusal->toArray()`: `{"message": "...", "errors": {"name": ["..."], "role": ["..."]}}`. A Laravel validation error of `values.*` fields is read too.
+
+Check that the user may add rows, as for any other request: `newRow()` only checks the values.
+
 ## Actions
 
 A [request action](../components/actions) (`Action::request()`), for example a grid's Delete button, sends its method to its URL with these headers:

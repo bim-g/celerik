@@ -200,6 +200,22 @@ $fixtures = [
             ['id' => 2, 'name' => 'Grace <3', 'role' => 'dir', 'remote' => false, 'salary' => 200, 'joined' => null],
         ]),
 
+    'grid-add' => Grid::make('staff')
+        ->caption('Staff')
+        ->column('id', 'ID', static fn (Column $c) => $c->hidden())
+        ->column('name', 'Name', static fn (Column $c) => $c->editable(Editor::text(20)->required()))
+        ->column('role', 'Role', static fn (Column $c) => $c->editable(Editor::select(['eng' => 'Engineer', 'dir' => 'Director'])))
+        ->column('salary', 'Salary', static fn (Column $c) => $c->editable(Editor::number(min: 0))->total())
+        ->column('team', 'Team')
+        ->selectable()
+        ->actions(Action::request('delete', 'Delete', '/staff/{id}')->method('DELETE')->csrf('t0k3n'))
+        ->inlineEdit('/staff/{id}')
+        ->addRows('/staff')
+        ->csrf('t0k3n')
+        ->rows([
+            ['id' => 1, 'name' => 'Ada', 'role' => 'eng', 'salary' => 100, 'team' => 'Core'],
+        ]),
+
     'action-form' => Grid::make('people')
         ->caption('People')
         ->column('id', 'ID', static fn (Column $c) => $c->hidden())

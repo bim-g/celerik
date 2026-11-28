@@ -3907,6 +3907,23 @@ td[aria-busy='true'] .caelrik-grid-editor {
   opacity: 0.65;
 }
 
+// A row being added (Grid::addRows()): its editors, and its Save and Cancel buttons.
+.caelrik-grid-new > td {
+  vertical-align: top;
+  background-color: var(--bs-tertiary-bg);
+}
+
+.caelrik-grid-new-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.caelrik-grid-new[aria-busy='true'] :is(.caelrik-grid-editor, .caelrik-grid-new-buttons) {
+  opacity: 0.65;
+}
+
 // A grid's Columns menu (Grid::columnToggle()): a panel of checkboxes under its button.
 .caelrik-grid-columns {
   position: relative;
