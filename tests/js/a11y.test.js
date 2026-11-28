@@ -47,6 +47,18 @@ describe('accessibility (axe-core, WCAG 2.1 AA)', () => {
     grid.destroy();
   });
 
+  test('grid with new rows: PHP markup, then a new row with errors', async () => {
+    const table = loadFixture('grid-add');
+    expect(await violations()).toEqual([]);
+    const grid = initGrid(table, readOptions(table));
+    document.querySelector('[data-caelrik-grid-add="staff"]').click();
+    const field = table.querySelector('tr.caelrik-grid-new input');
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(await violations()).toEqual([]);
+    grid.destroy();
+  });
+
   test('an action form in a modal: PHP markup, then open with errors from the server', async () => {
     const table = loadFixture('action-form');
     expect(await violations()).toEqual([]);

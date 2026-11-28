@@ -6,6 +6,10 @@ The same version is published on Packagist (`caelrik/ui`) and npm (`@caelrik/ui`
 
 ## [Unreleased]
 
+### Added
+
+- **Grid**: new rows, with the inline editors. `addRows($url)` adds an Add row button above the table, which opens a row at the top with the editor of each editable column, and Save and Cancel buttons. The values are checked in the browser, then by `Grid::newRow()`; answer with `NewRow::answer()`, or a 422 with `InvalidNewRow::toArray()` and a message per field. A client-side grid adds the saved row, and a server-side grid reloads its page. It needs `inlineEdit()`. See [Adding rows](https://kivudesign.github.io/caelrik/components/grid#adding-rows).
+
 ### Development
 
 - Commit messages and pull request titles start with a tag instead of a Conventional Commits type: `[NEW] grid: column filters`, `[FIX] a11y: focus ring on tabs`. [CONTRIBUTING.md](CONTRIBUTING.md) lists the tags; the pull request labels, the release notes (with new **Enhancements** and **Security** sections), Dependabot and the release commit follow them, and the **Commit tags** check fails a pull request whose title or commits do not start with a tag.

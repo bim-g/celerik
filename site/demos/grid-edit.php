@@ -4,7 +4,7 @@ use Caelrik\Ui\Components\Grid;
 use Caelrik\Ui\Components\Grid\Column;
 use Caelrik\Ui\Components\Grid\Editor;
 
-// The demo answers edits in the browser: nothing is saved.
+// The demo answers edits and new rows in the browser: nothing is saved.
 return Grid::make('crew')
     ->caption('Crew')
     ->column('id', 'ID', static fn (Column $column) => $column->hidden())
@@ -20,6 +20,7 @@ return Grid::make('crew')
         ->total())
     ->column('since', 'Since', static fn (Column $column) => $column->editable(Editor::date()))
     ->inlineEdit('/demo-api/crew/{id}')
+    ->addRows('/demo-api/crew')
     ->pageSize(5)
     ->rows([
         [

@@ -55,7 +55,7 @@ Releases include the built bundle (`public/`), so no Node.js is needed to instal
 
 | Component | PHP class | Library | Highlights |
 |---|---|---|---|
-| Grid | `Components\Grid` | DataTables 3 | Client- or server-side, column filters, totals and groups, inline editing, columns to show or hide, row actions, selection and bulk actions, export, caption, column whitelisting |
+| Grid | `Components\Grid` | DataTables 3 | Client-side or Ajax (server-side), column filters, totals and groups, inline editing, new rows, columns to show or hide, row actions, selection and bulk actions, export, caption, column whitelisting |
 | ListView | `Components\ListView` | – | Items with a title, link, description, meta texts, picture and actions; pager, search and sort, client- or server-side; list or cards |
 | TreeView | `Components\TreeView` | – | WAI-ARIA tree: links, single selection or checkboxes (with mixed parents) posted with forms, children loaded on demand, from nested arrays or flat rows |
 | TreeList | `Components\TreeList` | – | WAI-ARIA treegrid: nested rows from flat or nested data, open and close, keyboard between rows and cells, expand and collapse all, row actions |

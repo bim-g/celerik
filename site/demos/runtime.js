@@ -14,9 +14,12 @@
     if (url.pathname.indexOf('/demo-api/') === -1) {
       return send(resource, init);
     }
-    // A grid cell edit (Grid::inlineEdit()) or a board move is accepted quietly: the
-    // component announces it.
-    var edit = init && init.body instanceof FormData && (init.body.has('field') || init.body.has('column'));
+    // A grid cell edit (Grid::inlineEdit()), a new grid row (Grid::addRows()) or a board move
+    // is accepted quietly: the component announces it.
+    var form = init && init.body instanceof FormData ? init.body : null;
+    var edit = form !== null && (form.has('field') || form.has('column') || Array.from(form.keys()).some(function (key) {
+      return key.indexOf('values[') === 0;
+    }));
     var body = edit ? '{}' : JSON.stringify({ message: 'Done. This demo has no server, so nothing was saved.' });
     return new Promise(function (resolve) {
       setTimeout(function () {

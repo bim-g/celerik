@@ -20,7 +20,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 let editors = 0;
 
-function read(row, path) {
+export function read(row, path) {
   return path.split('.').reduce((value, key) => (value == null ? undefined : value[key]), row);
 }
 
@@ -37,7 +37,7 @@ function write(row, path, value) {
 }
 
 // As Arr::toText().
-function toText(value) {
+export function toText(value) {
   if (value === null || value === undefined) {
     return '';
   }
@@ -122,7 +122,7 @@ export function checkValue(editor, value, labels) {
 
 // The value as the server reads it, for an answer that does not say: a number, true or
 // false, or null for an empty cell.
-function typed(editor, value) {
+export function typed(editor, value) {
   if (value === '') {
     return null;
   }
@@ -135,7 +135,7 @@ function typed(editor, value) {
   return value;
 }
 
-function control(editor, value, labels) {
+export function control(editor, value, labels) {
   if (editor.type === 'select' || editor.type === 'boolean') {
     const select = document.createElement('select');
     select.className = 'form-select form-select-sm';
@@ -165,7 +165,7 @@ function control(editor, value, labels) {
   return input;
 }
 
-async function readAnswer(response) {
+export async function readAnswer(response) {
   if (!(response.headers.get('Content-Type') ?? '').includes('json')) {
     return null;
   }

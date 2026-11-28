@@ -14,6 +14,8 @@ use Caelrik\Ui\Data\DataRequest;
 use Caelrik\Ui\Data\DataResult;
 use Caelrik\Ui\Data\DataSourceInterface;
 use Caelrik\Ui\Data\InvalidCellEdit;
+use Caelrik\Ui\Data\InvalidNewRow;
+use Caelrik\Ui\Data\NewRow;
 use Caelrik\Ui\Support\Arr;
 use Caelrik\Ui\Support\Html;
 use InvalidArgumentException;
@@ -29,7 +31,8 @@ use LogicException;
  * (selectable()) gets a first column of checkboxes, and bulk actions (bulkActions()) a bar
  * above the table that sends the selected rows. Columns with a total() get a footer, and a grid
  * grouped by a field (groupBy()) shows a heading row, counted and totalled, before each group.
- * Columns with an editor (Column::editable()) are changed in place and saved to inlineEdit()'s URL.
+ * Columns with an editor (Column::editable()) are changed in place and saved to inlineEdit()'s URL,
+ * and addRows() lets the user add a row with the same editors, saved to its URL.
  */
 final class Grid extends Component
 {
@@ -74,6 +77,12 @@ final class Grid extends Component
         'tooLong' => 'Use {max} characters at most.',
         'tooLow' => 'Enter {min} or more.',
         'tooHigh' => 'Enter {max} or less.',
+        'add' => 'Add row',
+        'newRow' => 'the new row',
+        'saveRow' => 'Save',
+        'cancelRow' => 'Cancel',
+        'added' => 'Row added.',
+        'addFailed' => 'The row was not added. Try again.',
     ];
 
     /** The labels the inline editor reads in the browser. */
@@ -81,6 +90,9 @@ final class Grid extends Component
         'edit', 'editField', 'saved', 'editFailed', 'required', 'invalid',
         'tooLong', 'tooLow', 'tooHigh', 'yes', 'no',
     ];
+
+    /** The labels the new row reads in the browser, besides the inline editor's. */
+    private const ADD_LABELS = ['add', 'newRow', 'saveRow', 'cancelRow', 'added', 'addFailed'];
 
     /** An edit button's pencil (Bootstrap Icons, MIT), hidden from assistive technology. */
     private const PENCIL = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" '
@@ -150,6 +162,10 @@ final class Grid extends Component
     private ?string $editUrl = null;
 
     private string $editMethod = 'PATCH';
+
+    private ?string $addUrl = null;
+
+    private string $addMethod = 'POST';
 
     private ?string $csrfToken = null;
 
@@ -363,7 +379,62 @@ final class Grid extends Component
     }
 
     /**
-     * The CSRF token sent with inline edits, as a form field and a header.
+     * Lets the user add rows: an Add row button above the table opens a new row at the top,
+     * with the editors of the editable columns (Column::editable()), so inline editing must
+     * be on (inlineEdit()). The browser checks the values, then sends them to `$url` in a
+     * form-encoded POST: `values[field]` for each editable column, with `_method` set to
+     * `$method` when it is not POST, and the CSRF token of csrf(). Read them with newRow(),
+     * and answer with NewRow::answer() or, for refused values, a 422 with
+     * InvalidNewRow::toArray().
+     */
+    public function addRows(string $url, string $method = 'POST'): self
+    {
+        $method = strtoupper($method);
+        if (!in_array($method, ['POST', 'PUT', 'PATCH'], true)) {
+            throw new InvalidArgumentException(sprintf(
+                'New rows are sent with POST, PUT or PATCH, not %s.',
+                $method,
+            ));
+        }
+        $this->addUrl = $url;
+        $this->addMethod = $method;
+
+        return $this;
+    }
+
+    /**
+     * Reads a new row the browser sent ($_POST): a value for each editable column, checked
+     * by its editor. Fields of other columns, and unknown ones, are ignored.
+     *
+     * @param array<string, mixed> $input
+     * @throws InvalidNewRow With a message for each refused field (answer it with a 422).
+     */
+    public function newRow(array $input): NewRow
+    {
+        $sent = is_array($input['values'] ?? null) ? $input['values'] : [];
+        $values = [];
+        $errors = [];
+        foreach ($this->columns as $column) {
+            $editor = $column->getEditor();
+            if ($editor === null) {
+                continue;
+            }
+            $field = $column->getField();
+            try {
+                $values[$field] = $editor->parse($field, $sent[$field] ?? null, $this->labels);
+            } catch (InvalidCellEdit $refusal) {
+                $errors[$field] = $refusal->getMessage();
+            }
+        }
+        if ($errors !== []) {
+            throw new InvalidNewRow($errors);
+        }
+
+        return new NewRow($values);
+    }
+
+    /**
+     * The CSRF token sent with inline edits and new rows, as a form field and a header.
      */
     public function csrf(string $token, string $field = '_token', string $header = 'X-CSRF-TOKEN'): self
     {
@@ -501,6 +572,7 @@ final class Grid extends Component
         $this->assertSelection();
         $this->assertGroup();
         $this->assertEdit();
+        $this->assertAdd();
 
         return array_filter([
             'columns' => array_map(static fn (Column $column): array => $column->toArray(), $this->columns),
@@ -533,6 +605,11 @@ final class Grid extends Component
                 ],
                 'labels' => array_intersect_key($this->labels, array_flip(self::EDIT_LABELS)),
             ], static fn (mixed $value): bool => $value !== null),
+            'add' => $this->addUrl === null ? null : [
+                'url' => $this->addUrl,
+                'method' => $this->addMethod,
+                'labels' => array_intersect_key($this->labels, array_flip(self::ADD_LABELS)),
+            ],
             'summary' => $this->totals() === [] && $this->groupBy === null ? null : array_intersect_key(
                 $this->labels,
                 array_flip([...Aggregate::FUNCTIONS, 'groupRow', 'groupRows', 'noGroup', 'decimal', 'thousands']),
@@ -564,7 +641,8 @@ final class Grid extends Component
         $this->assertSelection();
         $this->assertGroup();
         $this->assertEdit();
-        $bulk = $this->renderBulkBar();
+        $this->assertAdd();
+        $bulk = $this->renderBulkBar() . $this->renderAddBar();
 
         $headers = '';
         if ($this->selectKey !== null) {
@@ -750,6 +828,32 @@ final class Grid extends Component
                 ));
             }
         }
+    }
+
+    private function assertAdd(): void
+    {
+        if ($this->addUrl !== null && $this->editUrl === null) {
+            throw new LogicException(sprintf(
+                'Grid "%s" adds rows with its inline editors: call inlineEdit() too, and make columns editable().',
+                $this->id,
+            ));
+        }
+    }
+
+    /**
+     * The Add row button, hidden until the grid's JavaScript shows it (it needs it).
+     */
+    private function renderAddBar(): string
+    {
+        if ($this->addUrl === null) {
+            return '';
+        }
+
+        return Html::tag('div', ['class' => 'caelrik-grid-add-bar mb-3', 'hidden' => true], Html::tag('button', [
+            'type' => 'button',
+            'class' => 'btn btn-primary btn-sm caelrik-grid-add',
+            'data-caelrik-grid-add' => $this->id,
+        ], Html::tag('span', ['aria-hidden' => 'true'], '+') . ' ' . Html::escape($this->labels['add'])));
     }
 
     /**
