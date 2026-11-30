@@ -6,8 +6,10 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
 use InvalidArgumentException;
 use LogicException;
+use Stringable;
 
 /**
  * A menu of actions for an element, opened by a right click, Shift+F10 or the Menu key on
@@ -61,9 +63,19 @@ final class ContextMenu extends Component
         return $this;
     }
 
-    public function link(string $label, string $url): self
+    /**
+     * @param string|Stringable|null $icon Before the label: a Bootstrap icon's name, an Icon,
+     *                                     or trusted HTML (an action has its own: Action::icon()).
+     */
+    public function link(string $label, string $url, string|Stringable|null $icon = null): self
     {
-        $this->items[] = ['type' => 'link', 'label' => $label, 'url' => $url];
+        $item = ['type' => 'link', 'label' => $label, 'url' => $url];
+        $icon = Icon::from($icon);
+        if ($icon !== null) {
+            // Its HTML: menu.js builds the menu in the browser.
+            $item['icon'] = Icon::html($icon, 'caelrik-icon-start');
+        }
+        $this->items[] = $item;
 
         return $this;
     }

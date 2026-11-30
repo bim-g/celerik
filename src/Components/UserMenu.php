@@ -6,8 +6,10 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
 use Caelrik\Ui\Support\Url;
 use LogicException;
+use Stringable;
 
 /**
  * The signed-in user's menu, in an app bar: their name and picture (or initials), and
@@ -27,7 +29,7 @@ final class UserMenu extends Component
     private ?string $detail = null;
     private ?string $avatar = null;
 
-    /** @var list<array{type: string, label?: string, url?: string, action?: Action}> */
+    /** @var list<array{type: string, label?: string, url?: string, icon?: string|Stringable|null, action?: Action}> */
     private array $items = [];
 
     public static function name(): string
@@ -48,9 +50,13 @@ final class UserMenu extends Component
         return $this;
     }
 
-    public function link(string $label, string $url): self
+    /**
+     * @param string|Stringable|null $icon Before the label: a Bootstrap icon's name, an Icon,
+     *                                     or trusted HTML (an action has its own: Action::icon()).
+     */
+    public function link(string $label, string $url, string|Stringable|null $icon = null): self
     {
-        $this->items[] = ['type' => 'link', 'label' => $label, 'url' => $url];
+        $this->items[] = ['type' => 'link', 'label' => $label, 'url' => $url, 'icon' => $icon];
 
         return $this;
     }
@@ -104,7 +110,7 @@ final class UserMenu extends Component
                 default => Html::tag('li', [], Html::tag('a', [
                     'class' => 'caelrik-usermenu-item',
                     'href' => $item['url'],
-                ], Html::escape($item['label']))),
+                ], Icon::beside(Icon::from($item['icon'] ?? null), Html::escape($item['label'])))),
             };
         }
         $detail = $this->detail === null

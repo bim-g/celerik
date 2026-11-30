@@ -37,10 +37,11 @@ export function actionHtml(action, row, ariaLabel = null, small = true) {
   const name = action.ariaLabel ? fill(action.ariaLabel, row) : ariaLabel;
   const className = `${action.className}${small ? ' btn-sm' : ''}`;
   const url = fill(action.url, row, true);
-  const label = escapeHtml(action.label);
+  const label = labelHtml(action);
+  const title = attribute('title', action.iconOnly ? action.label : null);
 
   if (!action.request) {
-    return `<a${attribute('href', url)}${attribute('class', className)}${attribute('aria-label', name)}>${label}</a>`;
+    return `<a${attribute('href', url)}${attribute('class', className)}${attribute('aria-label', name)}${title}>${label}</a>`;
   }
 
   let fields = '';
@@ -57,8 +58,21 @@ export function actionHtml(action, row, ariaLabel = null, small = true) {
     + `${attribute('data-csrf-header', action.csrf?.header)}`
     + `${attribute('data-labels', action.labels ? JSON.stringify(action.labels) : null)}`
     + `${action.form ? formAttributes(action.form, row, attribute) : ''}>`
-    + `${fields}<button type="submit"${attribute('class', className)}${attribute('aria-label', name)}`
+    + `${fields}<button type="submit"${attribute('class', className)}${attribute('aria-label', name)}${title}`
     + `${action.form ? ' aria-haspopup="dialog"' : ''}>${label}</button></form>`;
+}
+
+// The button's content, as Action::labelHtml() writes it: the label with its icon (HTML
+// written by PHP, Action::icon()), or the icon alone and the label for screen readers.
+function labelHtml(action) {
+  const label = escapeHtml(action.label);
+  if (!action.icon) {
+    return label;
+  }
+  if (action.iconOnly) {
+    return `${action.icon}<span class="visually-hidden">${label}</span>`;
+  }
+  return action.iconPosition === 'end' ? `${label}${action.icon}` : `${action.icon}${label}`;
 }
 
 // An action with a form (Action::form()): its modal, its title and the row's values for its

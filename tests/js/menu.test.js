@@ -131,6 +131,7 @@ describe('context menu', () => {
     expect(list.getAttribute('aria-label')).toBe('File actions');
     const link = list.querySelector('a[role=menuitem]');
     expect(link.textContent).toBe('Open Report <Q3>.pdf');
+    expect(link.querySelector('svg.caelrik-icon[aria-hidden="true"]')).not.toBeNull();
     expect(link.getAttribute('href')).toBe('/files/7');
     expect(list.querySelector('form').getAttribute('action')).toBe('/files/7');
     expect(list.querySelector('form').dataset.confirm).toBe('Delete Report <Q3>.pdf?');

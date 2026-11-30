@@ -6,7 +6,9 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
 use LogicException;
+use Stringable;
 
 /**
  * An application's navigation: links, and groups of links that open and close. The sidebar
@@ -18,8 +20,8 @@ use LogicException;
  * group holding the current link starts open.
  *
  *     Navigation::make('main')->label('Main')
- *         ->item('Dashboard', '/')
- *         ->group('Members', static fn (Navigation $group) => $group
+ *         ->item('Dashboard', '/', icon: 'speedometer2')
+ *         ->group('Members', icon: 'people', build: static fn (Navigation $group) => $group
  *             ->item('All members', '/members')
  *             ->item('Invitations', '/members/invitations', badge: '3'))
  *         ->current($_SERVER['REQUEST_URI']);
@@ -28,7 +30,7 @@ final class Navigation extends Component
 {
     private ?string $label = null;
 
-    /** @var list<array{type: 'item', label: string, url: string, badge: ?string}|array{type: 'group', label: string, nav: Navigation}> */
+    /** @var list<array{type: 'item', label: string, url: string, badge: ?string, icon: string|Stringable|null}|array{type: 'group', label: string, nav: Navigation, icon: string|Stringable|null}> */
     private array $entries = [];
 
     private ?string $current = null;
@@ -53,9 +55,9 @@ final class Navigation extends Component
     /**
      * A link. `$badge` is a short text after it, e.g. a count ('3').
      */
-    public function item(string $label, string $url, ?string $badge = null): self
+    public function item(string $label, string $url, ?string $badge = null, string|Stringable|null $icon = null): self
     {
-        $this->entries[] = ['type' => 'item', 'label' => $label, 'url' => $url, 'badge' => $badge];
+        $this->entries[] = ['type' => 'item', 'label' => $label, 'url' => $url, 'badge' => $badge, 'icon' => $icon];
 
         return $this;
     }
@@ -65,11 +67,11 @@ final class Navigation extends Component
      *
      * @param callable(Navigation): mixed $build
      */
-    public function group(string $label, callable $build): self
+    public function group(string $label, callable $build, string|Stringable|null $icon = null): self
     {
         $group = new self($this->id . '-' . (count($this->entries) + 1));
         $build($group);
-        $this->entries[] = ['type' => 'group', 'label' => $label, 'nav' => $group];
+        $this->entries[] = ['type' => 'group', 'label' => $label, 'nav' => $group, 'icon' => $icon];
 
         return $this;
     }
@@ -162,6 +164,14 @@ final class Navigation extends Component
         return $urls;
     }
 
+    /**
+     * @param array{label: string, icon: string|Stringable|null} $entry
+     */
+    private static function entryLabel(array $entry): string
+    {
+        return Icon::beside(Icon::from($entry['icon']), Html::escape($entry['label']));
+    }
+
     private function renderList(?string $exact, ?string $section): string
     {
         $items = '';
@@ -181,7 +191,7 @@ final class Navigation extends Component
                     'class' => Html::classes(['caelrik-nav-link', $current !== null ? 'active' : null]),
                     'href' => $entry['url'],
                     'aria-current' => $current,
-                ], Html::tag('span', [], Html::escape($entry['label'])) . $badge));
+                ], Html::tag('span', [], self::entryLabel($entry)) . $badge));
                 continue;
             }
             $group = $entry['nav'];
@@ -190,7 +200,7 @@ final class Navigation extends Component
             $items .= Html::tag('li', [], Html::tag(
                 'details',
                 ['class' => 'caelrik-nav-group', 'open' => $open],
-                Html::tag('summary', ['class' => 'caelrik-nav-link'], Html::escape($entry['label']))
+                Html::tag('summary', ['class' => 'caelrik-nav-link'], Html::tag('span', [], self::entryLabel($entry)))
                 . $group->renderList($exact, $section),
             ));
         }

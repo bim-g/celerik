@@ -6,9 +6,12 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
+use Caelrik\Ui\Support\RawHtml;
 use Caelrik\Ui\Support\Url;
 use InvalidArgumentException;
 use LogicException;
+use Stringable;
 
 /**
  * A stat tile: a label, a value, a trend against a previous period and a sparkline.
@@ -42,6 +45,7 @@ final class Stat extends Component
     private string $good = 'up';
     private ?string $link = null;
     private string $color = 'primary';
+    private Icon|RawHtml|null $icon = null;
 
     /** @var list<float> */
     private array $sparkline = [];
@@ -160,6 +164,17 @@ final class Stat extends Component
         return [];
     }
 
+    /**
+     * An icon before the label, in the stat's color: a Bootstrap icon's name ('people'), an
+     * Icon, or trusted HTML.
+     */
+    public function icon(string|Stringable|null $icon): self
+    {
+        $this->icon = Icon::from($icon);
+
+        return $this;
+    }
+
     public function render(): string
     {
         if (trim($this->label) === '') {
@@ -169,7 +184,7 @@ final class Stat extends Component
         if ($this->link !== null) {
             $label = Html::tag('a', ['href' => $this->link, 'class' => 'stretched-link'], $label);
         }
-        $body = Html::tag('p', ['class' => 'caelrik-stat-label'], $label)
+        $body = Html::tag('p', ['class' => 'caelrik-stat-label'], Icon::beside($this->icon, $label))
             . Html::tag('p', ['class' => 'caelrik-stat-value'], Html::escape($this->value))
             . $this->renderTrend()
             . ($this->description === null

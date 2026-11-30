@@ -152,6 +152,7 @@ export default defineConfig({
             { text: 'Getting started', link: '/guide/getting-started' },
             { text: 'How it works', link: '/guide/how-it-works' },
             { text: 'Data endpoints', link: '/guide/data' },
+            { text: 'Icons', link: '/guide/icons' },
           ],
         },
         {

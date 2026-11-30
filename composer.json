@@ -19,7 +19,8 @@
     "require": {
         "php": ">=8.2",
         "ext-json": "*",
-        "ext-mbstring": "*"
+        "ext-mbstring": "*",
+        "twbs/bootstrap-icons": "^1.13"
     },
     "require-dev": {
         "doctrine/orm": "^3.3",

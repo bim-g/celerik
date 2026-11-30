@@ -6,6 +6,7 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
 use InvalidArgumentException;
 use Stringable;
 
@@ -19,7 +20,7 @@ final class Tabs extends Component
 {
     private const STYLES = ['tabs', 'pills', 'underline'];
 
-    /** @var array<string, array{label: string, content: string|Stringable}> */
+    /** @var array<string, array{label: string, content: string|Stringable, icon: string|Stringable|null}> */
     private array $tabs = [];
 
     private ?string $active = null;
@@ -37,8 +38,16 @@ final class Tabs extends Component
         return 'tabs';
     }
 
-    public function tab(string $id, string $label, string|Stringable $content): self
-    {
+    /**
+     * @param string|Stringable|null $icon Before the label: a Bootstrap icon's name, an Icon,
+     *                                     or trusted HTML.
+     */
+    public function tab(
+        string $id,
+        string $label,
+        string|Stringable $content,
+        string|Stringable|null $icon = null,
+    ): self {
         if (preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $id) !== 1) {
             throw new InvalidArgumentException(sprintf('Invalid tab id "%s".', $id));
         }
@@ -47,7 +56,7 @@ final class Tabs extends Component
             throw new InvalidArgumentException(sprintf('Duplicate tab id "%s".', $id));
         }
 
-        $this->tabs[$id] = ['label' => $label, 'content' => $content];
+        $this->tabs[$id] = ['label' => $label, 'content' => $content, 'icon' => $icon];
 
         return $this;
     }
@@ -146,7 +155,7 @@ final class Tabs extends Component
                 'aria-selected' => $isActive ? 'true' : 'false',
                 // Only the selected tab is in the Tab order; arrow keys move between tabs.
                 'tabindex' => $isActive ? null : '-1',
-            ], Html::escape($tab['label']));
+            ], Icon::beside(Icon::from($tab['icon']), Html::escape($tab['label'])));
 
             $buttons .= Html::tag('li', [
                 'class' => Html::classes(['nav-item', $this->fill ? 'flex-fill' : null]),

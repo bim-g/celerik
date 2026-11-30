@@ -177,7 +177,8 @@ export function itemsHtml(items, row) {
     if (item.type === 'action') {
       return `<li>${actionHtml(item.action, row, null, false)}</li>`;
     }
-    return `<li><a class="caelrik-menu-item" href="${escapeHtml(fill(item.url, row, true))}">${escapeHtml(fill(item.label, row))}</a></li>`;
+    // item.icon is HTML written by PHP (ContextMenu::link()'s icon).
+    return `<li><a class="caelrik-menu-item" href="${escapeHtml(fill(item.url, row, true))}">${item.icon ?? ''}${escapeHtml(fill(item.label, row))}</a></li>`;
   }).join('');
 }
 

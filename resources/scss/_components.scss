@@ -690,6 +690,37 @@ summary.caelrik-nav-link {
   border-top: 1px solid var(--bs-border-color);
 }
 
+// Icons (Icon, and ->icon() on components): inline SVG in the text's color and size, set
+// on the text's middle. Beside a text, a gap on the text's side.
+.caelrik-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  overflow: visible;
+
+  > :is(svg, img) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.caelrik-icon-start {
+  margin-inline-end: 0.375em;
+}
+
+.caelrik-icon-end {
+  margin-inline-start: 0.375em;
+}
+
+// A button with an icon alone: square, as Bootstrap's buttons are tall.
+.caelrik-action-button:has(> .caelrik-icon:first-child + .visually-hidden:last-child) {
+  padding-inline: var(--bs-btn-padding-y);
+  min-width: calc(1lh + 2 * var(--bs-btn-padding-y) + 2 * var(--bs-btn-border-width));
+}
+
 // Menus (MenuButton, SplitButton, ContextMenu): a list under its button, or at the pointer.
 // Without JavaScript, the button is hidden and the items are a plain list.
 .caelrik-menubutton,
@@ -1230,7 +1261,7 @@ html:not(.caelrik-js) {
 }
 
 @each $color in primary, secondary, success, danger, warning, info {
-  .caelrik-stat-#{$color} .caelrik-stat-sparkline {
+  .caelrik-stat-#{$color} :is(.caelrik-stat-sparkline, .caelrik-stat-label > .caelrik-icon) {
     color: var(--bs-#{$color}-text-emphasis);
   }
 }
