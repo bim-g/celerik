@@ -3992,7 +3992,16 @@ td[aria-busy='true'] .caelrik-grid-editor {
 
   &__canvas {
     position: relative;
+    // aspect-ratio turns the minimum height into a minimum width (twice as wide), wider than
+    // a narrow column: the column's width caps it.
+    max-width: 100%;
     min-height: var(--caelrik-chart-min-height);
+  }
+
+  // ECharts draws into this element, which fills the sized container.
+  &__surface {
+    position: absolute;
+    inset: 0;
   }
 
   // Without a fixed height, the container keeps the chart's shape as its width changes.

@@ -9,7 +9,7 @@
     },
     "type": "library",
     "license": "MIT",
-    "keywords": ["ui", "components", "bootstrap", "datatables", "chartjs", "laravel", "symfony", "grid", "chart", "form"],
+    "keywords": ["ui", "components", "bootstrap", "datatables", "echarts", "laravel", "symfony", "grid", "chart", "form"],
     "authors": [
         {
             "name": "Boss",

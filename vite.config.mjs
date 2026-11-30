@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import echartsThemes from './build/echarts-themes.mjs';
 
 // Builds the bundle shipped with the Composer package:
 //   public/caelrik.js     ES module entry (registry + lazy initializers)
@@ -10,6 +11,8 @@ import { defineConfig } from 'vite';
 // A regular build is used rather than library mode, which never minifies ES output.
 export default defineConfig({
   publicDir: false,
+  // The themes ECharts ships, for Chart::theme(): one small chunk each.
+  plugins: [echartsThemes()],
   base: './',
   resolve: {
     alias: {

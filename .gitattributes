@@ -17,3 +17,4 @@
 /playwright.site.config.mjs export-ignore
 /playwright.config.mjs export-ignore
 /vite.config.mjs   export-ignore
+/build             export-ignore

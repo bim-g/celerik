@@ -26,7 +26,7 @@ test.describe('dashboard', () => {
   test('a chart in a tile grows with it', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await open(page);
-    const canvas = page.locator('#sales-chart canvas');
+    const canvas = page.locator('#sales-chart svg').first();
     const before = (await canvas.boundingBox()).width;
     await page.getByRole('button', { name: 'Arrange Sales by month' }).click();
     await page.getByRole('group', { name: 'Sales by month' }).getByRole('button', { name: 'Wider' }).click();

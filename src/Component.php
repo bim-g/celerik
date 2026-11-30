@@ -64,7 +64,7 @@ abstract class Component implements Stringable
     }
 
     /**
-     * Merges raw options for the underlying library (DataTables, Chart.js, Parsley...).
+     * Merges raw options for the underlying library (DataTables, ECharts, Parsley...).
      * They are applied last on the client, so they can override any generated setting.
      *
      * @param array<string, mixed> $options

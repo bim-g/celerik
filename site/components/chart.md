@@ -1,6 +1,6 @@
 # Chart
 
-Charts on [Chart.js 4](https://www.chartjs.org/), with a data table as their text alternative.
+Charts on [Apache ECharts 6](https://echarts.apache.org/), with a data table as their text alternative. Colors follow Bootstrap and the color mode, or an [ECharts theme](#themes).
 
 <Demo name="chart" :min-height="360" />
 
@@ -19,23 +19,112 @@ Chart::make('sales')->type('line')->title('Sales')->fromRows($rows, 'month', ['r
 Chart::make('signups')->type('bar')->title('Sign-ups')->url('/stats/signups');
 ```
 
+The endpoint answers `{"data": $chart->toData()}`, built with the same `labels()` and `dataset()` or `fromRows()`.
+
 ## Options
 
 | Method | Use |
 |---|---|
-| `type($type)` | `line` (default), `bar`, `pie`, `doughnut`, `radar`, `polarArea`, `scatter` or `bubble`. |
+| `type($type)` | `line` (default), `bar`, `pie`, `doughnut`, `radar`, `polarArea` (a rose: equal angles, the radius shows the value), `scatter` or `bubble`. |
 | `title($title, $visible = true)` | The chart's accessible name; shown above the chart unless `$visible` is false. Always set one. |
-| `labels([...])`, `dataset($label, $data, $options = [])` | Embedded data; `$options` are Chart.js dataset options (colors, `fill`…). |
+| `labels([...])`, `dataset($label, $data, $options = [])` | Embedded data. `$options` are [ECharts series options](https://echarts.apache.org/en/option.html#series), merged into the series the dataset becomes: `smooth`, `stack`, `areaStyle`, `itemStyle`, `markLine`… |
 | `fromRows($rows, $labelField, $series)` | Labels and datasets from rows. |
 | `url($url)` | Loads the data from an endpoint. |
-| `height($pixels)` | A fixed height; without it the chart keeps Chart.js' aspect ratio. |
-| `patterns($enabled = true)` | A point shape and line dash per series; on by default for line, radar and scatter. |
-| `options([...])` | Raw Chart.js options. |
+| `height($pixels)` | A fixed height. Without it the chart is twice as wide as high, or square for pie, doughnut, polar area and radar charts. |
+| `patterns($enabled = true)` | Tells series apart without color: a symbol and line dash per series on line, radar and scatter charts (on by default), fill patterns on bars and slices. |
+| `theme($theme, $dark = null)` | An ECharts theme instead of the page's colors, and one for dark mode (see [Themes](#themes)). |
+| `renderer('svg')` | `svg` (default: sharp at any zoom and in print) or `canvas` (faster with many thousands of points). |
+| `options([...])` | The [ECharts option](https://echarts.apache.org/en/option.html), merged last: it wins over what Caelrik builds. Objects are merged, arrays replace. |
 
-Time scales are not included: they need a date adapter Caelrik does not ship. Use category labels instead.
+```php
+Chart::make('revenue')
+    ->type('line')
+    ->title('Revenue')
+    ->labels($months)
+    ->dataset('2026', $revenue, ['smooth' => true, 'areaStyle' => ['opacity' => 0.15]])
+    ->dataset('Target', $target, ['lineStyle' => ['type' => 'dashed'], 'markLine' => ['data' => [['type' => 'average']]]])
+    ->options([
+        'yAxis' => ['name' => 'Euros', 'minInterval' => 1],
+        'legend' => ['top' => 'bottom'],
+        'dataZoom' => [['type' => 'inside'], ['type' => 'slider']],
+        'toolbox' => ['feature' => ['saveAsImage' => []]],
+    ]);
+```
+
+## More chart types
+
+<Demo name="chart-more" :min-height="1000" />
+
+<<< @/demos/chart-more.php
+
+Through `options()`, a chart can be any of these ECharts series: `heatmap`, `treemap`, `sunburst`, `funnel`, `sankey`, `candlestick`, `boxplot` and `gauge`, with the `dataZoom`, `visualMap`, `toolbox`, `calendar`, `dataset`, `polar`, `markLine`, `markPoint` and `markArea` components. Give the series in `options()`: Caelrik then keeps your series and axes, and adds the page's colors, the title, the tooltip and the accessibility settings.
+
+```php
+Chart::make('busy')
+    ->title('Busy hours')
+    ->height(300)
+    ->options([
+        'xAxis' => ['type' => 'category', 'data' => ['Mon', 'Tue', 'Wed']],
+        'yAxis' => ['type' => 'category', 'data' => ['9h', '12h', '15h']],
+        'visualMap' => ['min' => 0, 'max' => 10, 'orient' => 'horizontal', 'left' => 'center', 'bottom' => 0],
+        'grid' => ['bottom' => 64],
+        'series' => [['type' => 'heatmap', 'name' => 'Visits', 'data' => [[0, 0, 5], [1, 1, 9], [2, 2, 2]]]],
+    ]);
+```
+
+These types and components are in a second chunk (about 95 KB gzipped), which only the charts that use them load. A chart of the types above, without them, loads the chart chunk alone (about 215 KB gzipped). 3D charts, maps of countries (which need your own GeoJSON) and graph layouts are not bundled.
+
+A chart drawn from its own series has no automatic data table: add a table of the same numbers to the page (it can be `visually-hidden`), as the text alternative.
+
+## Themes
+
+Without a theme, charts use Caelrik's palette (`--caelrik-chart-1` to `6`), Bootstrap's text and grid colors and the page's font, in light and dark mode. `theme()` uses an ECharts theme instead:
+
+```php
+// A theme ECharts ships, by name
+Chart::make('visits')->theme('vintage');
+
+// One for light mode, one for dark mode (data-bs-theme="dark")
+Chart::make('visits')->theme('macarons', 'dark');
+
+// Your own: a JSON file from the ECharts Theme Builder
+Chart::make('visits')->theme(json_decode(file_get_contents(__DIR__ . '/brand-theme.json'), true));
+
+// A theme the page registers once, used by name
+Chart::make('visits')->theme('brand');
+```
+
+```js
+// Before or after the charts load: they pick it up when they start.
+Caelrik.registerChartTheme('brand', { color: ['#0b5394', '#e69138', '#6aa84f'], backgroundColor: 'transparent' });
+```
+
+- **The themes ECharts ships**: `Chart::themes()` lists them: `azul`, `bee-inspired`, `blue`, `caravan`, `carp`, `cool`, `dark`, `dark-blue`, `dark-bold`, `dark-digerati`, `dark-fresh-cut`, `dark-mushroom`, `eduardo`, `forest`, `fresh-cut`, `fruit`, `gray`, `green`, `helianthus`, `infographic`, `inspired`, `jazz`, `london`, `macarons`, `macarons2`, `mint`, `rainbow`, `red`, `red-velvet`, `roma`, `royal`, `sakura`, `shine`, `tech-blue`, `v5` and `vintage`. Each is a small chunk (under 2 KB), loaded only by the charts that use it.
+- **Your own theme**: design it with the [ECharts Theme Builder](https://echarts.apache.org/en/theme-builder.html) and download it as JSON. Its export (`{"version": 1, "themeName": ..., "theme": {...}}`) and a plain theme object are both read.
+- **Contrast**: Caelrik's own colors are checked for contrast in light and dark mode. ECharts' themes are not: check yours, especially its text and axis colors, and use a light theme in light mode and a dark one in dark mode.
+- An unknown name falls back to Caelrik's colors, with a warning in the console.
+
+## The ECharts instance
+
+Once the chart is ready, its ECharts instance is on its element: `document.getElementById('revenue').caelrik`, e.g. `.getOption()`, `.setOption({...})`, `.dispatchAction({...})` or `.on('click', handler)`. The element also fires `caelrik:ready` with the instance in `event.detail.instance`.
 
 ## Accessibility
 
-- The canvas is an image named by the title, and a visually hidden data table holds the same numbers (also built for data loaded from `url()`).
-- Each series has its own point shape and line dash, in the legend too, so series can be told apart without color (WCAG 1.4.1).
+- The chart is an image named by its title (`role="img"`), and a visually hidden data table holds the same numbers, also built for data loaded from `url()`.
+- Series can be told apart without color (WCAG 1.4.1): each line has its own symbol and dash, in the legend too, and `patterns()` fills bars and slices with patterns.
 - No animation when the user asks for reduced motion.
+- The tooltip is drawn by ECharts, not as HTML, so it works under a strict Content Security Policy (`style-src 'self'`).
+- Neither the chart nor its tooltip can be explored with the keyboard: the data table is how keyboard and screen reader users read the values.
+
+## From Chart.js (before 0.8)
+
+Charts were drawn with Chart.js until 0.7. The PHP methods are the same, and the endpoint's answer too. What changes:
+
+| Before (Chart.js) | Now (ECharts) |
+|---|---|
+| `dataset($label, $data, ['borderColor' => '#e60', 'tension' => 0.3, 'fill' => true])` | `dataset($label, $data, ['itemStyle' => ['color' => '#e60'], 'smooth' => true, 'areaStyle' => []])` |
+| `options(['plugins' => ['legend' => ['position' => 'bottom']]])` | `options(['legend' => ['top' => 'bottom']])` |
+| `options(['scales' => ['y' => ['beginAtZero' => true, 'ticks' => ['precision' => 0]]]])` | `options(['yAxis' => ['min' => 0, 'minInterval' => 1]])` |
+| `options(['plugins' => ['title' => [...]]])` | `title()`, or `options(['title' => [...]])` |
+| `document.getElementById('x').caelrik.data`, `.options`, `.update()` | `.getOption()`, `.setOption({...})` |
+| `<canvas role="img">` | `<div class="caelrik-chart__surface" role="img">`, with an SVG inside |

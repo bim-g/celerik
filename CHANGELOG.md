@@ -6,6 +6,31 @@ The same version is published on Packagist (`caelrik/ui`) and npm (`@caelrik/ui`
 
 ## [Unreleased]
 
+Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types and options, and ECharts themes. The PHP methods and the endpoint's answer are the same; Chart.js options given to `options()` or `dataset()` must be rewritten (see the table under **Changed**).
+
+### Added
+
+- **Chart**: ECharts themes. `theme($theme, $dark = null)` takes the name of a theme ECharts ships (`vintage`, `macarons`, `dark`…, listed by `Chart::themes()`), the name of a theme the page registers with `Caelrik.registerChartTheme()`, or a theme array, such as a JSON file from the ECharts Theme Builder; `$dark` is used in dark mode. Each built-in theme is a small chunk, loaded only by the charts that use it.
+- **Chart**: through `options()`, heatmaps, treemaps, sunbursts, funnels, sankeys, candlesticks, box plots and gauges, with zooming (`dataZoom`), color scales (`visualMap`), a toolbox (save as image…), calendars and mark lines, points and areas. They are in a second chunk, loaded only by the charts that use them.
+- **Chart**: `renderer('canvas')` for charts with many thousands of points; SVG is the default.
+
+### Changed
+
+- **Chart is drawn by Apache ECharts** (Apache-2.0) instead of Chart.js. The chart is a `<div class="caelrik-chart__surface" role="img">` with an SVG inside, instead of a `<canvas>`; it keeps its data table, its patterns without color and its reduced motion, and its tooltip works under a strict CSP. Rewrite the Chart.js options you pass:
+
+  | Before | After |
+  |---|---|
+  | `dataset($label, $data, ['borderColor' => '#e60', 'tension' => 0.3, 'fill' => true])` | `dataset($label, $data, ['itemStyle' => ['color' => '#e60'], 'smooth' => true, 'areaStyle' => []])` |
+  | `options(['plugins' => ['legend' => ['position' => 'bottom']]])` | `options(['legend' => ['top' => 'bottom']])` |
+  | `options(['scales' => ['y' => ['beginAtZero' => true, 'ticks' => ['precision' => 0]]]])` | `options(['yAxis' => ['min' => 0, 'minInterval' => 1]])` |
+  | `element.caelrik.data`, `.options`, `.update()` | `element.caelrik.getOption()`, `.setOption({...})` |
+
+  The chart chunk is larger: about 215 KB gzipped instead of 72 KB, loaded only on pages with a chart.
+
+### Fixed
+
+- **Chart**: a chart without a fixed height no longer overflows a narrow column (it was at least twice as wide as its minimum height).
+
 ### Added
 
 - **Grid**: new rows, with the inline editors. `addRows($url)` adds an Add row button above the table, which opens a row at the top with the editor of each editable column, and Save and Cancel buttons. The values are checked in the browser, then by `Grid::newRow()`; answer with `NewRow::answer()`, or a 422 with `InvalidNewRow::toArray()` and a message per field. A client-side grid adds the saved row, and a server-side grid reloads its page. It needs `inlineEdit()`. See [Adding rows](https://kivudesign.github.io/caelrik/components/grid#adding-rows).

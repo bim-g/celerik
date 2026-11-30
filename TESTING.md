@@ -32,7 +32,7 @@
   - Bootstrap Modal (open on load, dialog semantics) and Tabs (URL hash, arrow keys), and Notyf (escaped messages, announcer text, sticky errors, named dismiss buttons)
   - File Manager config and asset loading (CSP nonce, loaded once). elFinder itself is tested against the real connector over HTTP and in a browser, not in jsdom.
 - `npm test` first runs `tests/js/fixtures/build.php`, which renders the PHP components to HTML. JS tests always use the markup PHP really produces.
-- Chart.js rendering is not tested in jsdom (no canvas); only its config is.
+- ECharts rendering is not tested in jsdom; its option, themes and lazy chunks are, and the charts are drawn and checked in a browser (`tests/browser/chart.spec.mjs`, under a strict CSP).
 - Scheduler changes (create, move, resize, delete) are tested with an injected request function, including the rollback when the server refuses a change.
 
 ## Accessibility Tests

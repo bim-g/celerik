@@ -403,6 +403,17 @@ if ($path === '/markdown') {
     exit;
 }
 
+if ($path === '/charts') {
+    require __DIR__ . '/chart-page.php';
+    exit;
+}
+
+if ($path === '/charts/signups') {
+    header('Content-Type: application/json');
+    echo json_encode(['data' => Chart::make()->labels(['Mon', 'Tue', 'Wed'])->dataset('Sign-ups', [3, 5, 4])->toData()]);
+    exit;
+}
+
 if ($path === '/media') {
     require __DIR__ . '/media-page.php';
     exit;

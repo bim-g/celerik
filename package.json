@@ -20,7 +20,8 @@
   ],
   "files": [
     "public/**/*.js",
-    "public/**/*.css"
+    "public/**/*.css",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "browser": "./public/caelrik.js",
   "style": "./public/caelrik.css",
@@ -37,7 +38,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch",
-    "lint": "eslint resources/js tests/js tests/browser site playwright.config.mjs playwright.site.config.mjs tests/site",
+    "lint": "eslint build resources/js tests/js tests/browser site playwright.config.mjs playwright.site.config.mjs tests/site",
     "pretest": "php tests/js/fixtures/build.php",
     "test": "jest",
     "test:a11y": "playwright test",
@@ -85,11 +86,11 @@
     "axe-core": "^4.10.2",
     "babel-jest": "^30.5.2",
     "bootstrap": "^5.3.8",
-    "chart.js": "^4.4.7",
     "codemirror": "^6.0.2",
     "datatables.net-bs5": "^3.1.5",
     "datatables.net-buttons-bs5": "^4.1.3",
     "dompurify": "^3.4.17",
+    "echarts": "^6.1.0",
     "eslint": "^10.15.0",
     "filepond": "^4.32.12",
     "filepond-plugin-file-validate-size": "^2.2.8",
