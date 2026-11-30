@@ -15,6 +15,7 @@
 declare(strict_types=1);
 
 use Caelrik\Ui\Assets;
+use Caelrik\Ui\Components\AdminLayout;
 use Caelrik\Ui\Support\Html;
 
 $root = dirname(__DIR__, 2);
@@ -68,9 +69,20 @@ foreach (glob(__DIR__ . '/*.php') ?: [] as $file) {
     $components = is_array($demo) ? $demo : [$demo];
     $title = ucwords(str_replace('-', ' ', $name));
 
+    // A page layout (AdminLayout) is the whole page: it has its own <main> and <h1>, and it is
+    // as tall as the window (min-height: 100vh), so nothing may be added around it. With the
+    // usual padding the page would be taller than the window, and the docs' iframe, which
+    // grows with its page, would grow forever.
+    $layout = count($components) === 1 && $components[0] instanceof AdminLayout;
     $body = '';
     foreach ($components as $component) {
-        $body .= Html::tag('div', ['class' => 'mb-4'], (string) $component);
+        $body .= $layout ? (string) $component : Html::tag('div', ['class' => 'mb-4'], (string) $component);
+    }
+    if (!$layout) {
+        $body = '<main class="container-fluid p-3">' . "\n"
+            . '<h1 class="visually-hidden">' . Html::escape($title) . ' demo</h1>' . "\n"
+            . $body . "\n"
+            . '</main>';
     }
 
     $html = '<!doctype html>' . "\n"
@@ -88,10 +100,7 @@ foreach (glob(__DIR__ . '/*.php') ?: [] as $file) {
         . '<script src="../demo-assets/demo-runtime.js"></script>' . "\n"
         . '</head>' . "\n"
         . '<body>' . "\n"
-        . '<main class="container-fluid p-3">' . "\n"
-        . '<h1 class="visually-hidden">' . Html::escape($title) . ' demo</h1>' . "\n"
         . $body . "\n"
-        . '</main>' . "\n"
         . '</body>' . "\n"
         . '</html>' . "\n";
 
