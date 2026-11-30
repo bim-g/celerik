@@ -101,7 +101,7 @@ export function buildSeries(data, type, { patterns = false, theme = null } = {})
       series.showSymbol = true;
     }
     if (type === 'bubble') {
-      // The third value is the radius, as in Chart.js: ECharts sizes a symbol by its diameter.
+      // The third value is the bubble's radius; ECharts sizes a symbol by its diameter.
       series.symbolSize = (value) => (Array.isArray(value) && Number.isFinite(value[2]) ? value[2] * 2 : 8);
     }
     if (patterns && type !== 'bar') {
