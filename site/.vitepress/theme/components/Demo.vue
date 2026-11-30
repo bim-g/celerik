@@ -18,16 +18,29 @@ const label = computed(() => props.title || props.name.replace(/-/g, ' ').replac
 const src = computed(() => withBase(`/demos/${props.name}.html?mode=${isDark.value ? 'dark' : 'light'}`));
 
 let observer = null;
+let lastGrowth = 0;
 
+// Grows the frame to its page's height. A page whose height follows the window's (a
+// min-height: 100vh layout plus a margin) is taller again after each growth, by the same
+// amount: then the frame stops growing and scrolls inside, instead of growing forever.
 function measure() {
   const doc = frame.value?.contentDocument;
-  if (doc?.documentElement) {
-    height.value = Math.max(props.minHeight, Math.ceil(doc.documentElement.scrollHeight));
+  if (!doc?.documentElement) {
+    return;
   }
+  const next = Math.max(props.minHeight, Math.ceil(doc.documentElement.scrollHeight));
+  const growth = next - height.value;
+  if (growth > 0 && growth === lastGrowth) {
+    observer?.disconnect();
+    return;
+  }
+  lastGrowth = Math.max(growth, 0);
+  height.value = next;
 }
 
 function onLoad() {
   observer?.disconnect();
+  lastGrowth = 0;
   const doc = frame.value?.contentDocument;
   if (!doc) {
     return;

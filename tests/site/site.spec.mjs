@@ -69,7 +69,8 @@ for (const name of demos) {
 
       expect(errors).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.dataset.bsTheme)).toBe(mode);
-      expect(await axeViolations(page, (axe) => axe.include('main'))).toEqual([]);
+      // The whole page: a layout demo (AdminLayout) has its app bar and sidebar outside <main>.
+      expect(await axeViolations(page, (axe) => axe.include('body'))).toEqual([]);
     });
   }
 }
@@ -145,4 +146,21 @@ test.describe('keyboard', () => {
     await expect(page.locator('.caelrik-demo iframe')).toHaveAttribute('src', /tabs\.html\?mode=(light|dark)$/);
     await expect(page.locator('.caelrik-demo iframe')).toHaveAttribute('title', 'Demo: Tabs');
   });
+});
+
+test('the Admin layout demo stops growing, and the page below it stays in reach', async ({ page }) => {
+  await page.goto('components/admin-layout');
+  const frame = page.locator('.caelrik-demo iframe');
+  await frame.scrollIntoViewIfNeeded();
+  await expect(page.frameLocator('.caelrik-demo iframe').locator('.caelrik-admin')).toBeVisible();
+  // The layout is as tall as the window (min-height: 100vh): with anything around it, its
+  // page would be taller than the frame, the frame would grow with it, and so on forever.
+  const height = async () => (await frame.boundingBox()).height;
+  const before = await height();
+  await page.waitForTimeout(1500);
+  expect(await height()).toBe(before);
+  expect(before).toBeLessThan(1000);
+  const last = page.getByRole('heading', { name: 'Accessibility', level: 2 });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
 });
