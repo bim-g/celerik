@@ -8,6 +8,7 @@
 declare(strict_types=1);
 
 use Caelrik\Ui\Assets;
+use Caelrik\Ui\Components\Action;
 use Caelrik\Ui\Components\Avatar;
 use Caelrik\Ui\Components\Badge;
 use Caelrik\Ui\Components\Chip;
@@ -15,6 +16,7 @@ use Caelrik\Ui\Components\Loader;
 use Caelrik\Ui\Components\Popover;
 use Caelrik\Ui\Components\Progress;
 use Caelrik\Ui\Components\Skeleton;
+use Caelrik\Ui\Components\SplitButton;
 use Caelrik\Ui\Components\Tooltip;
 use Caelrik\Ui\Support\Html;
 
@@ -79,6 +81,15 @@ $mode = ($_GET['mode'] ?? '') === 'dark' ? 'dark' : 'light';
             <?= Loader::make()->label('Loading orders')->showLabel() ?>
         </div>
     </div>
+    <p class="mt-3 d-flex gap-3">
+        <?= SplitButton::make('split-link')
+            ->main(Action::link('split-open', 'Open', '/orders/7')->variant('primary')->solid())
+            ->variant('primary', solid: true)
+            ->link('Open in a new tab', '/orders/7?tab=new') ?>
+        <?= SplitButton::make('split-request')
+            ->main(Action::request('split-submit', 'Submit', '/orders/7'))
+            ->link('Submit later', '/orders/7/later') ?>
+    </p>
     <?= Skeleton::make()->label('Loading profile')->avatar()->heading()->lines(3)->addClass('mt-3 col-md-6') ?>
 </main>
 </body>

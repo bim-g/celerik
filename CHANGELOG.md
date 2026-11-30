@@ -31,6 +31,7 @@ Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types
 ### Fixed
 
 - **Chart**: a chart without a fixed height no longer overflows a narrow column (it was at least twice as wide as its minimum height).
+- **SplitButton**: the main button and the toggle are joined, as in a Bootstrap button group. Before, the main button of a request kept its rounded end corners (it is inside a `<form>`) and the toggle lost all its corners (the menu follows it), so they looked like two separate buttons.
 
 ### Added
 

@@ -88,6 +88,32 @@ test.describe('display elements', () => {
     }
   });
 
+  test('a split button is one group: its main action (a link or a request\'s form) and its toggle are joined', async ({ page }) => {
+    await open(page);
+    for (const id of ['split-link', 'split-request']) {
+      const shape = await page.evaluate((root) => {
+        const group = document.getElementById(root);
+        const main = group.querySelector(':scope > .btn:first-child, :scope > .caelrik-action > .btn');
+        const toggle = group.querySelector(':scope > .caelrik-menu-toggle');
+        const [a, b] = [main, toggle].map((button) => button.getBoundingClientRect());
+        const style = (button) => getComputedStyle(button);
+        return {
+          main: [style(main).borderTopLeftRadius, style(main).borderTopRightRadius, style(main).borderBottomRightRadius],
+          toggle: [style(toggle).borderTopLeftRadius, style(toggle).borderTopRightRadius, style(toggle).borderBottomRightRadius],
+          // The toggle's border overlaps the main button's, as in a Bootstrap button group.
+          gap: b.left - a.right,
+          heights: [a.height, b.height],
+        };
+      }, id);
+      expect(shape.main[0]).not.toBe('0px');
+      expect(shape.main.slice(1)).toEqual(['0px', '0px']);
+      expect(shape.toggle[0]).toBe('0px');
+      expect(shape.toggle.slice(1)).not.toContain('0px');
+      expect(shape.gap).toBe(-1);
+      expect(shape.heights[0]).toBe(shape.heights[1]);
+    }
+  });
+
   for (const mode of MODES) {
     test(`no axe-core violations (${mode}), with a tooltip and the popover open`, async ({ page }) => {
       await open(page, { mode });

@@ -703,6 +703,44 @@ html:not(.caelrik-js) .caelrik-menu-toggle {
   display: none;
 }
 
+// A split button is one Bootstrap button group, but Bootstrap only joins buttons that are the
+// group's children: the main action of a request is a button in a <form>, and the toggle is
+// followed by the menu's list. So the main button loses its end corners here, the toggle keeps
+// its own, and both are lifted when hovered or focused, as in .btn-group.
+.caelrik-splitbutton {
+  > .caelrik-action {
+    display: flex;
+    margin: 0;
+
+    > .btn {
+      position: relative;
+      flex: 1 1 auto;
+    }
+  }
+
+  > .caelrik-action > .btn,
+  > .btn:first-child {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  > .caelrik-action > .btn:is(:hover, :focus, :active, .active) {
+    z-index: 1;
+  }
+
+  > .caelrik-menu-toggle {
+    border-start-end-radius: var(--bs-btn-border-radius);
+    border-end-end-radius: var(--bs-btn-border-radius);
+  }
+
+  // Without JavaScript the toggle is hidden: the main button stands alone.
+  html:not(.caelrik-js) & > .caelrik-action > .btn,
+  html:not(.caelrik-js) & > .btn:first-child {
+    border-start-end-radius: var(--bs-btn-border-radius);
+    border-end-end-radius: var(--bs-btn-border-radius);
+  }
+}
+
 .caelrik-menu-list {
   z-index: 1035;
   min-width: 12rem;
