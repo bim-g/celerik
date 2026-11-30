@@ -6,6 +6,8 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
+use Stringable;
 
 /**
  * Where the page sits: Home / Members / Ada Lovelace. A navigation landmark with an ordered
@@ -17,7 +19,7 @@ final class Breadcrumb extends Component
 {
     private string $label = 'Breadcrumb';
 
-    /** @var list<array{label: string, url: ?string}> */
+    /** @var list<array{label: string, url: ?string, icon: string|Stringable|null}> */
     private array $items = [];
 
     public static function name(): string
@@ -37,10 +39,13 @@ final class Breadcrumb extends Component
 
     /**
      * A step of the trail. The last one is the current page: its URL is not linked.
+     *
+     * @param string|Stringable|null $icon Before the label (a house for the first item): a
+     *                                     Bootstrap icon's name, an Icon, or trusted HTML.
      */
-    public function item(string $label, ?string $url = null): self
+    public function item(string $label, ?string $url = null, string|Stringable|null $icon = null): self
     {
-        $this->items[] = ['label' => $label, 'url' => $url];
+        $this->items[] = ['label' => $label, 'url' => $url, 'icon' => $icon];
 
         return $this;
     }
@@ -55,7 +60,7 @@ final class Breadcrumb extends Component
         $items = '';
         $last = count($this->items) - 1;
         foreach ($this->items as $index => $item) {
-            $text = Html::escape($item['label']);
+            $text = Icon::beside(Icon::from($item['icon']), Html::escape($item['label']));
             if ($index === $last) {
                 $items .= Html::tag('li', ['class' => 'breadcrumb-item active', 'aria-current' => 'page'], $text);
                 continue;

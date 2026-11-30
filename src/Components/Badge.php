@@ -6,7 +6,10 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
+use Caelrik\Ui\Support\RawHtml;
 use InvalidArgumentException;
+use Stringable;
 
 /**
  * A badge: a short status or count, in a Bootstrap color with an AA contrast (text-bg-*).
@@ -23,6 +26,7 @@ final class Badge extends Component
     private string $color = 'secondary';
     private bool $pill = false;
     private ?string $hiddenText = null;
+    private Icon|RawHtml|null $icon = null;
 
     public static function name(): string
     {
@@ -68,6 +72,16 @@ final class Badge extends Component
         return [];
     }
 
+    /**
+     * An icon before the text: a Bootstrap icon's name ('check-circle'), an Icon, or trusted HTML.
+     */
+    public function icon(string|Stringable|null $icon): self
+    {
+        $this->icon = Icon::from($icon);
+
+        return $this;
+    }
+
     public function render(): string
     {
         $hidden = $this->hiddenText === null || $this->hiddenText === ''
@@ -81,6 +95,6 @@ final class Badge extends Component
                 $this->pill ? 'rounded-pill' : null,
                 ...$this->classes,
             ]),
-        ]), Html::escape($this->text) . $hidden);
+        ]), Icon::beside($this->icon, Html::escape($this->text)) . $hidden);
     }
 }

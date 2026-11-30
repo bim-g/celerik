@@ -48,7 +48,7 @@ final class AdminLayoutTest extends TestCase
             $exact,
         );
         self::assertSame(1, substr_count($exact, 'aria-current'));
-        self::assertStringContainsString('<details class="caelrik-nav-group" open><summary class="caelrik-nav-link">Members</summary>', $exact);
+        self::assertStringContainsString('<details class="caelrik-nav-group" open><summary class="caelrik-nav-link"><span>Members</span></summary>', $exact);
 
         // A page under a link is in its section; the longest matching link wins.
         $section = $this->navigation('/members/42/edit')->render();

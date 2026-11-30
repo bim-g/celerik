@@ -6,6 +6,8 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Support\Arr;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
+use Caelrik\Ui\Support\RawHtml;
 use InvalidArgumentException;
 use Stringable;
 
@@ -13,7 +15,7 @@ use Stringable;
  * A button that does something: opens a page, or sends a request after an optional
  * confirmation. Use it on its own (a page, a toolbar) or in a Grid's rows (Grid::actions()).
  *
- *     Action::link('edit', 'Edit', '/users/{id}/edit');
+ *     Action::link('edit', 'Edit', '/users/{id}/edit')->icon('pencil');
  *     Action::request('delete', 'Delete', '/users/{id}')->method('DELETE')->variant('danger')
  *         ->confirm('Delete {name}?', 'This cannot be undone.')->csrf($token);
  *
@@ -58,6 +60,9 @@ final class Action implements Stringable
     private ?string $formTitle = null;
     private ?string $submitLabel = null;
     private ?string $modalSize = null;
+    private Icon|RawHtml|null $icon = null;
+    private string $iconPosition = 'start';
+    private bool $iconOnly = false;
 
     private function __construct(
         private readonly string $name,
@@ -138,6 +143,29 @@ final class Action implements Stringable
         }
         $this->confirm = $question;
         $this->confirmDetail = $detail;
+
+        return $this;
+    }
+
+    /**
+     * An icon beside the label: a Bootstrap icon's name ('pencil'), an Icon, or trusted HTML
+     * (Html::raw()). $position is 'start' (before the label) or 'end'.
+     */
+    public function icon(string|Stringable|null $icon, string $position = 'start'): self
+    {
+        $this->icon = Icon::from($icon);
+        $this->iconPosition = Icon::position($position);
+
+        return $this;
+    }
+
+    /**
+     * Shows the icon alone: the label stays the button's name for screen readers, and is
+     * shown as a tooltip (title). Needs an icon().
+     */
+    public function iconOnly(bool $iconOnly = true): self
+    {
+        $this->iconOnly = $iconOnly;
 
         return $this;
     }
@@ -298,7 +326,8 @@ final class Action implements Stringable
             'data-confirm-detail' => $this->confirmDetail,
             'data-csrf-header' => $this->csrfToken === null ? null : $this->csrfHeader,
             'data-labels' => $labels,
-        ], Html::escape($this->label));
+            'title' => $this->iconOnly ? $this->label : null,
+        ], $this->labelHtml());
     }
 
     /**
@@ -345,6 +374,12 @@ final class Action implements Stringable
             'confirm' => $this->confirm,
             'confirmDetail' => $this->confirmDetail,
             'ariaLabel' => $this->ariaLabel,
+            // The icon's HTML as render() writes it; action.js places it as PHP does.
+            'icon' => $this->icon === null
+                ? null
+                : Icon::html($this->icon, $this->iconOnly ? null : 'caelrik-icon-' . $this->iconPosition),
+            'iconPosition' => $this->icon === null || $this->iconPosition === 'start' ? null : $this->iconPosition,
+            'iconOnly' => $this->icon !== null && $this->iconOnly,
             'csrf' => $this->csrfToken === null ? null : [
                 'token' => $this->csrfToken,
                 'field' => $this->csrfField,
@@ -371,11 +406,14 @@ final class Action implements Stringable
         $text = static fn (string $template): string => self::fill($template, $row, false);
         $name = $this->ariaLabel !== null ? $text($this->ariaLabel) : $ariaLabel;
         $class = $this->buttonClass() . ($small ? ' btn-sm' : '');
-        $label = Html::escape($this->label);
+        $label = $this->labelHtml();
         $url = self::fill($this->url, $row, true);
+        $title = $this->iconOnly ? $this->label : null;
 
         if (!$this->isRequest) {
-            return Html::tag('a', ['href' => $url, 'class' => $class, 'aria-label' => $name], $label);
+            $attributes = ['href' => $url, 'class' => $class, 'aria-label' => $name, 'title' => $title];
+
+            return Html::tag('a', $attributes, $label);
         }
 
         $fields = '';
@@ -409,6 +447,7 @@ final class Action implements Stringable
             'type' => 'submit',
             'class' => $class,
             'aria-label' => $name,
+            'title' => $title,
             'aria-haspopup' => $this->form === null ? null : 'dialog',
         ], $label)) . ($modal ? $this->renderModal() : '');
     }
@@ -450,6 +489,23 @@ final class Action implements Stringable
     public function __toString(): string
     {
         return $this->render();
+    }
+
+    /**
+     * The button's content: the label, with its icon; or the icon alone and the label for
+     * screen readers (iconOnly()).
+     */
+    private function labelHtml(): string
+    {
+        if ($this->iconOnly && $this->icon === null) {
+            throw new InvalidArgumentException(sprintf('Action "%s" is iconOnly() without an icon().', $this->name));
+        }
+        if ($this->iconOnly) {
+            return Icon::beside($this->icon, '')
+                . Html::tag('span', ['class' => 'visually-hidden'], Html::escape($this->label));
+        }
+
+        return Icon::beside($this->icon, Html::escape($this->label), $this->iconPosition);
     }
 
     private function buttonClass(): string

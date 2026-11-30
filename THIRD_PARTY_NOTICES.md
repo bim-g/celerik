@@ -38,6 +38,12 @@ Caelrik UI is MIT licensed (see [LICENSE.md](LICENSE.md)). The built bundle in `
 | [jQuery](https://jquery.com) | 3.7 or 4 | MIT |
 | [elFinder](https://github.com/Studio-42/elFinder) (`studio-42/elfinder`, for the File Manager: connector, JS, CSS, images) | 2.1 | BSD-3-Clause |
 
+## PHP dependencies (installed by Composer)
+
+| Library | Version | License | Used for |
+|---|---|---|---|
+| [Bootstrap Icons](https://icons.getbootstrap.com) (`twbs/bootstrap-icons`) | 1.13 | MIT | Components' icons (`Icon`, `->icon()`): its SVG files, written inline into the HTML |
+
 ### Apache ECharts NOTICE
 
 ```

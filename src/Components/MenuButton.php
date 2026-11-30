@@ -6,8 +6,11 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
+use Caelrik\Ui\Support\RawHtml;
 use InvalidArgumentException;
 use LogicException;
+use Stringable;
 
 /**
  * A button that opens a menu of links and actions (the WAI-ARIA menu button; the Telerik
@@ -17,8 +20,8 @@ use LogicException;
  * items are chosen with the arrow keys, Home, End and their first letter, and Escape or Tab
  * closes it, returning focus to the button. Without JavaScript, the items are a plain list.
  *
- *     MenuButton::make('export')->label('Export')
- *         ->link('CSV', '/members.csv')->link('Excel', '/members.xlsx')
+ *     MenuButton::make('export')->label('Export')->icon('download')
+ *         ->link('CSV', '/members.csv', icon: 'filetype-csv')->link('Excel', '/members.xlsx')
  *         ->divider()->action(Action::request('email', 'E-mail me the list', '/members/email'));
  */
 final class MenuButton extends Component
@@ -32,6 +35,7 @@ final class MenuButton extends Component
     private bool $solid = false;
     private bool $small = false;
     private string $align = 'start';
+    private Icon|RawHtml|null $icon = null;
 
     public static function name(): string
     {
@@ -41,6 +45,16 @@ final class MenuButton extends Component
     public function label(string $label): self
     {
         $this->label = $label;
+
+        return $this;
+    }
+
+    /**
+     * An icon before the label: a Bootstrap icon's name ('download'), an Icon, or trusted HTML.
+     */
+    public function icon(string|Stringable|null $icon): self
+    {
+        $this->icon = Icon::from($icon);
 
         return $this;
     }
@@ -103,7 +117,7 @@ final class MenuButton extends Component
             ]),
             'id' => $this->id . '-button',
             'aria-controls' => $menu,
-        ], Html::escape($this->label));
+        ], Icon::beside($this->icon, Html::escape($this->label)));
 
         $classes = $this->align === 'end' ? ['caelrik-menubutton', 'caelrik-menu-end'] : ['caelrik-menubutton'];
 

@@ -37,6 +37,19 @@ describe('action templates', () => {
     const parsed = document.createElement('div');
     parsed.innerHTML = rowActionsHtml(options.actions, row, options.rowTitle);
     expect(parsed.innerHTML).toBe(table.querySelector('tbody td.caelrik-grid-actions').innerHTML);
+    // Icons included: beside Edit, and alone on Delete, which keeps its label for screen readers.
+    expect(parsed.querySelector('a svg.caelrik-icon.caelrik-icon-start')).not.toBeNull();
+    const remove = parsed.querySelector('button');
+    expect(remove.querySelector('svg.caelrik-icon[aria-hidden="true"]')).not.toBeNull();
+    expect(remove.textContent).toBe('Delete');
+    expect(remove.title).toBe('Delete');
+  });
+
+  test('an icon at the end follows the label', () => {
+    const icon = '<svg class="bi caelrik-icon caelrik-icon-end" aria-hidden="true"></svg>';
+    const html = actionHtml({ name: 'next', label: 'Next', url: '/next', className: 'btn', icon, iconPosition: 'end' }, {});
+
+    expect(html).toBe(`<a href="/next" class="btn btn-sm">Next${icon}</a>`);
   });
 
   test('a link keeps a row value from becoming a script URL', () => {

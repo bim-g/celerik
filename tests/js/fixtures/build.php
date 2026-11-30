@@ -119,8 +119,11 @@ $fixtures = [
         ->column('name', 'Name')
         ->column('team.slug', 'Team')
         ->actions(
-            Action::link('edit', 'Edit', '/people/{id}/edit?team={team.slug}'),
+            // With icons: beside the label, and alone (the label for screen readers).
+            Action::link('edit', 'Edit', '/people/{id}/edit?team={team.slug}')->icon('pencil'),
             Action::request('delete', 'Delete', '/people/{id}')
+                ->icon('trash3')
+                ->iconOnly()
                 ->method('DELETE')
                 ->variant('danger')
                 ->confirm('Delete {name}?', 'This cannot be undone.')
@@ -383,7 +386,7 @@ $fixtures = [
     'contextmenu' => ContextMenu::make('file-menu')
         ->for('#files [data-id]')
         ->label('File actions')
-        ->link('Open {name}', '/files/{id}')
+        ->link('Open {name}', '/files/{id}', icon: 'folder2-open')
         ->divider()
         ->action(Action::request('delete', 'Delete', '/files/{id}')->method('DELETE')->confirm('Delete {name}?')),
 
