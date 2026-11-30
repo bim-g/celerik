@@ -66,6 +66,7 @@ caelrik/
 │           └── DoctrineEventSource.php
 │
 ├── build/echarts-themes.mjs      # Vite plugin: ECharts themes as lazy chunks, license banner
+├── build/filemanager-icons.mjs   # writes resources/scss/_filemanager-icons.scss (Bootstrap Icons)
 ├── bin/caelrik-theme             # preset / check / build a theme (vendor/bin/caelrik-theme)
 ├── theme/                        # theme.schema.json, contrast.json, presets/bootstrap.json
 │

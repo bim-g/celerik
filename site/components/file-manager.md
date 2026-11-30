@@ -1,8 +1,12 @@
 # File manager
 
-A file manager on [elFinder 2.1](https://studio-42.github.io/elFinder/), locked down: one local folder outside the web root, mandatory authorization, content-checked uploads and CSRF protection.
+A file manager on [elFinder 2.1](https://studio-42.github.io/elFinder/), locked down: one local folder outside the web root, mandatory authorization, content-checked uploads and CSRF protection. It has Bootstrap's look, in light and dark mode.
 
-It needs a server, so there is no live demo on this site: see `examples/plain/files.php` in the repository.
+<Demo name="file-manager" :min-height="480" />
+
+<<< @/demos/file-manager.php
+
+The demo answers elFinder in your browser, from a sample folder: browse it, search it, open the tree, preview `notes.txt` or `logo.svg` (select it and press Space), switch to the list view. Creating, renaming, deleting and uploading are refused with a message, as the demo has no server. A real File Manager talks to a PHP connector: see [Setup](#setup), and `examples/plain/files.php` in the repository.
 
 ## Setup
 
@@ -45,6 +49,14 @@ FileManagerConnector::run(
 | `allow('mkfile', 'put', 'zipdl', 'resize')` | Optional commands. Archive, extract, netmount and chmod can never be enabled. |
 
 `FileManagerConnector::run()` has no default for `authorized`: decide who may use it.
+
+## Look
+
+The File Manager follows Bootstrap and the color mode: its toolbar, folder tree, files, menus and dialogs take Bootstrap's colors, radius and font, read from its CSS variables (`--bs-body-bg`, `--bs-primary`, `--caelrik-radius`…), so a [custom theme](../guides/theming) restyles it too. Its icons are [Bootstrap Icons](https://icons.getbootstrap.com) and take the text color.
+
+- elFinder still uses jQuery UI for dragging, selecting, resizing and its dialogs; only jQuery UI's layout rules are loaded, not its theme. Both are in the File Manager's chunk, loaded only on pages with a File Manager.
+- elFinder's own stylesheet is loaded from `assetsUrl()`, and its `theme.css` is not: the Bootstrap look replaces it. To use another elFinder theme, load its stylesheet after the page's and give it Caelrik's specificity (`.caelrik-filemanager.elfinder …`).
+- The file type icons in the folder view, and Quick Look's dark window, are elFinder's.
 
 ## Security
 

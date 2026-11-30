@@ -29,7 +29,8 @@ describe('file manager config', () => {
   test('locates elFinder assets under the configured base', () => {
     expect(elfinderAssets({})).toEqual({
       base: '/elfinder',
-      styles: ['/elfinder/css/elfinder.min.css', '/elfinder/css/theme.css'],
+      // Not its theme.css: the Bootstrap look (filemanager.scss) replaces it.
+      styles: ['/elfinder/css/elfinder.min.css'],
       script: '/elfinder/js/elfinder.min.js',
     });
   });

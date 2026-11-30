@@ -6,7 +6,7 @@
  *
  *   site/demos/<name>.php            returns a component, or a list of components
  *   site/public/demos/<name>.html    a standalone page with that component (generated)
- *   site/public/demo-assets/              the Caelrik bundle, Bootstrap and jQuery (copied)
+ *   site/public/demo-assets/              the Caelrik bundle, Bootstrap, jQuery and elFinder (copied)
  *
  * Pages embed a demo with <Demo name="grid" /> and show its code with <<< @/demos/grid.php.
  * Demos run without a server: data is embedded and nothing is saved.
@@ -42,6 +42,17 @@ $copyDirectory($root . '/public', $public . '/demo-assets/caelrik');
 $copyDirectory($root . '/node_modules/bootstrap/dist', $public . '/demo-assets/bootstrap');
 $copyDirectory($root . '/node_modules/jquery/dist', $public . '/demo-assets/jquery');
 copy(__DIR__ . '/runtime.js', $public . '/demo-assets/demo-runtime.js');
+
+// elFinder, for the File Manager's demo: its stylesheet, script, images and sounds.
+$elfinder = $root . '/vendor/studio-42/elfinder';
+$copyDirectory($elfinder . '/img', $public . '/demo-assets/elfinder/img');
+$copyDirectory($elfinder . '/sounds', $public . '/demo-assets/elfinder/sounds');
+foreach (['css/elfinder.min.css', 'js/elfinder.min.js'] as $file) {
+    if (!is_dir(dirname($public . '/demo-assets/elfinder/' . $file))) {
+        mkdir(dirname($public . '/demo-assets/elfinder/' . $file), 0755, true);
+    }
+    copy($elfinder . '/' . $file, $public . '/demo-assets/elfinder/' . $file);
+}
 
 if (!is_dir($public . '/demos')) {
     mkdir($public . '/demos', 0755, true);
