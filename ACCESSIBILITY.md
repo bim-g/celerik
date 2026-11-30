@@ -45,7 +45,7 @@ All of these run in CI on every pull request. See [TESTING.md](TESTING.md).
 
 These come from the third-party libraries and are not fixed by Caelrik:
 
-- **elFinder** (File Manager): the file list and folder tree are not exposed as ARIA grid or tree widgets, so screen readers announce little structure. Its dialogs are jQuery UI dialogs. If screen-reader users must manage files, also give them a plain list and upload form.
+- **elFinder** (File Manager): the file list and folder tree are not exposed as ARIA grid or tree widgets, so screen readers announce little structure. Its dialogs are jQuery UI dialogs. Its look (colors, icons, light and dark mode) is Caelrik's and checked with axe; its file type icons and Quick Look's window are elFinder's. If screen-reader users must manage files, also give them a plain list and upload form.
 - **FullCalendar**: days are not focusable; events and toolbar buttons are reached with Tab, not with arrow keys, and long months mean many tab stops.
 - **FilePond**: image previews have no text alternative beyond the file name.
 - **Quill**: the toolbar is not a `role="toolbar"` widget (each button is a tab stop), and its button names come from Quill, in English.

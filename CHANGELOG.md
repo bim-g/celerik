@@ -26,6 +26,7 @@ Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types
   | `element.caelrik.data`, `.options`, `.update()` | `element.caelrik.getOption()`, `.setOption({...})` |
 
   The chart chunk is larger: about 215 KB gzipped instead of 72 KB, loaded only on pages with a chart.
+- **File Manager**: a Bootstrap look, in light and dark mode. Its toolbar, folder tree, files, menus and dialogs take Bootstrap's colors, radius and font from its CSS variables, so a custom theme restyles them too, and its icons are Bootstrap Icons. jQuery UI's theme and elFinder's `theme.css` are no longer loaded (jQuery UI still runs elFinder's dragging, selecting and dialogs). Before, the File Manager stayed light and grey in dark mode.
 
 ### Fixed
 
@@ -37,6 +38,7 @@ Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types
 
 ### Development
 
+- The File Manager has a live demo in the documentation: elFinder's connector is answered in the browser, from a sample folder.
 - Commit messages and pull request titles start with a tag instead of a Conventional Commits type: `[NEW] grid: column filters`, `[FIX] a11y: focus ring on tabs`. [CONTRIBUTING.md](CONTRIBUTING.md) lists the tags; the pull request labels, the release notes (with new **Enhancements** and **Security** sections), Dependabot and the release commit follow them, and the **Commit tags** check fails a pull request whose title or commits do not start with a tag.
 
 ## [0.7.4] - 2026-11-28

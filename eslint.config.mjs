@@ -42,7 +42,7 @@ export default [
     },
   },
   {
-    files: ['*.config.{js,mjs,cjs}', 'babel.config.cjs', 'jest.config.cjs'],
+    files: ['*.config.{js,mjs,cjs}', 'babel.config.cjs', 'jest.config.cjs', 'build/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
 ];

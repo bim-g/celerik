@@ -4,7 +4,8 @@ export function elfinderAssets(options) {
   const base = (options.assetsUrl ?? '/elfinder').replace(/\/+$/, '');
   return {
     base,
-    styles: [`${base}/css/elfinder.min.css`, `${base}/css/theme.css`],
+    // Not its theme.css (a grey macOS look): filemanager.scss replaces it.
+    styles: [`${base}/css/elfinder.min.css`],
     script: `${base}/js/elfinder.min.js`,
   };
 }

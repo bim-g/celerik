@@ -1,0 +1,667 @@
+// The File Manager's look (Components\FileManager): elFinder in Bootstrap's colors, radius and
+// font, read from Bootstrap's CSS variables so it follows the color mode, with Bootstrap Icons
+// instead of elFinder's and jQuery UI's sprites. filemanager.js loads it after elFinder's
+// stylesheet, which comes after jQuery UI's layout rules: these rules win. jQuery UI's theme
+// and elFinder's theme.css are not loaded.
+@use 'sass:map';
+@use 'filemanager-icons' as icons;
+
+// An icon drawn in the text color: the SVG is a mask over the element's background.
+@mixin icon($uri, $size: 16px) {
+  background: currentcolor;
+  -webkit-mask: $uri center / $size $size no-repeat;
+  mask: $uri center / $size $size no-repeat;
+}
+
+.caelrik-filemanager.elfinder {
+  --caelrik-fm-bg: var(--bs-body-bg);
+  --caelrik-fm-panel: var(--bs-tertiary-bg);
+  --caelrik-fm-border: var(--bs-border-color);
+  --caelrik-fm-text: var(--bs-body-color);
+  --caelrik-fm-muted: var(--bs-secondary-color);
+  --caelrik-fm-hover: var(--bs-secondary-bg);
+  --caelrik-fm-selected: var(--bs-primary);
+  --caelrik-fm-selected-text: #fff;
+  // A light tint of the primary color, for a selection that does not have focus.
+  --caelrik-fm-tint: color-mix(in srgb, var(--bs-primary) 18%, var(--bs-body-bg));
+
+  font-family: var(--bs-body-font-family);
+  font-size: 0.875rem;
+  color: var(--caelrik-fm-text);
+  background: var(--caelrik-fm-bg);
+  border: 1px solid var(--caelrik-fm-border);
+  scrollbar-color: var(--caelrik-fm-border) transparent;
+
+  // jQuery UI's states and surfaces, without its theme.
+  .ui-widget,
+  .ui-widget input,
+  .ui-widget select,
+  .ui-widget textarea,
+  .ui-widget button {
+    font-family: inherit;
+    font-size: inherit;
+  }
+
+  // Quick Look keeps its own dark window.
+  .ui-widget-content:not(.elfinder-quicklook) {
+    color: var(--caelrik-fm-text);
+    background: var(--caelrik-fm-bg);
+    border-color: var(--caelrik-fm-border);
+  }
+
+  .ui-widget-header:not(.elfinder-quicklook-titlebar-icon) {
+    color: var(--caelrik-fm-text);
+    background: var(--caelrik-fm-panel);
+    border-color: var(--caelrik-fm-border);
+  }
+
+  .ui-state-default {
+    color: inherit;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .ui-state-hover,
+  .ui-state-focus {
+    color: var(--caelrik-fm-text);
+    background: var(--caelrik-fm-hover);
+    border-color: transparent;
+  }
+
+  .ui-state-active {
+    color: var(--caelrik-fm-selected-text);
+    background: var(--caelrik-fm-selected);
+    border-color: var(--caelrik-fm-selected);
+  }
+
+  .ui-state-disabled {
+    opacity: 0.45;
+  }
+
+  .ui-state-highlight {
+    color: var(--bs-warning-text-emphasis);
+    background: var(--bs-warning-bg-subtle);
+    border-color: var(--bs-warning-border-subtle);
+  }
+
+  .ui-state-error {
+    color: var(--bs-danger-text-emphasis);
+    background: var(--bs-danger-bg-subtle);
+    border-color: var(--bs-danger-border-subtle);
+  }
+
+  .ui-corner-all { border-radius: var(--caelrik-radius); }
+  .ui-corner-top { border-radius: var(--caelrik-radius) var(--caelrik-radius) 0 0; }
+  .ui-corner-bottom { border-radius: 0 0 var(--caelrik-radius) var(--caelrik-radius); }
+
+  .ui-widget-overlay,
+  .elfinder-overlay {
+    background: rgb(0 0 0 / 30%);
+    opacity: 1;
+  }
+
+  .ui-widget-shadow {
+    box-shadow: var(--bs-box-shadow);
+  }
+
+  input,
+  textarea,
+  select {
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--caelrik-input-border, var(--bs-border-color));
+    border-radius: var(--caelrik-radius);
+  }
+
+  input:focus,
+  textarea:focus,
+  select:focus {
+    border-color: var(--bs-primary);
+    outline: 0;
+    box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--bs-primary) 25%, transparent);
+  }
+
+  // Toolbar: borderless icon buttons; elFinder makes them 24px (WCAG 2.5.8: at least 24px).
+  .elfinder-toolbar {
+    padding: 0.25rem;
+    background: var(--caelrik-fm-panel);
+    border-bottom: 1px solid var(--caelrik-fm-border);
+    border-radius: 0;
+  }
+
+  .elfinder-toolbar .elfinder-buttonset {
+    margin: 1px 0.25rem 1px 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .elfinder-toolbar-button-separator {
+    border-color: var(--caelrik-fm-border);
+  }
+
+  .elfinder-button {
+    color: var(--caelrik-fm-muted);
+    border: 0;
+    border-radius: var(--caelrik-radius);
+
+    &.ui-state-hover:not(.ui-state-disabled) {
+      color: var(--caelrik-fm-text);
+      background: var(--caelrik-fm-hover);
+    }
+
+    &.ui-state-active {
+      color: var(--caelrik-fm-selected-text);
+      background: var(--caelrik-fm-selected);
+    }
+  }
+
+  .elfinder-button-search {
+    margin: 0 0.25rem;
+
+    input {
+      padding: 0 1.5rem;
+      border-radius: var(--caelrik-radius);
+    }
+
+    // Above the field, as elFinder's theme had them.
+    .ui-icon {
+      z-index: 1;
+      color: var(--caelrik-fm-muted);
+    }
+  }
+
+  // Panels: the folder tree, the files, the status bar.
+  .elfinder-navbar {
+    color: var(--caelrik-fm-text);
+    background: var(--caelrik-fm-panel);
+    border-color: var(--caelrik-fm-border);
+  }
+
+  .elfinder-navbar-dir {
+    color: var(--caelrik-fm-text);
+    border-radius: var(--caelrik-radius);
+
+    &.ui-state-hover {
+      color: var(--caelrik-fm-text);
+      background: var(--caelrik-fm-hover);
+    }
+
+    &.ui-state-active {
+      color: var(--caelrik-fm-selected-text);
+      background: var(--caelrik-fm-selected);
+    }
+  }
+
+  .elfinder-navbar .elfinder-droppable-active,
+  .elfinder-cwd .elfinder-droppable-active td {
+    background: var(--caelrik-fm-tint);
+  }
+
+  .elfinder-workzone,
+  .elfinder-cwd-wrapper {
+    background: var(--caelrik-fm-bg);
+  }
+
+  .elfinder-cwd-wrapper-trash {
+    background: var(--caelrik-fm-panel);
+  }
+
+  .elfinder-statusbar {
+    color: var(--caelrik-fm-muted);
+    background: var(--caelrik-fm-panel);
+    border-top: 1px solid var(--caelrik-fm-border);
+
+    a {
+      color: var(--caelrik-fm-muted);
+      text-decoration: none;
+    }
+
+    a:hover {
+      color: var(--caelrik-fm-text);
+      text-decoration: underline;
+    }
+  }
+
+  // Files, as icons: the selection is the primary color, a lighter tint without focus.
+  .elfinder-cwd-view-icons .elfinder-cwd-file {
+    .ui-state-hover,
+    .ui-state-active {
+      background: var(--caelrik-fm-hover);
+      border-radius: var(--caelrik-radius);
+    }
+
+    .elfinder-cwd-filename.ui-state-hover,
+    .elfinder-cwd-filename.ui-state-active {
+      color: var(--caelrik-fm-selected-text);
+      background: var(--caelrik-fm-selected);
+    }
+  }
+
+  // Files, as a list.
+  .elfinder-cwd-view-list {
+    thead td {
+      color: var(--caelrik-fm-text);
+      background: var(--caelrik-fm-panel);
+      border-color: var(--caelrik-fm-border);
+    }
+
+    thead td.ui-state-hover {
+      background: var(--caelrik-fm-hover);
+    }
+
+    // The columns' resize grips, discreet.
+    thead td .ui-icon-grip-dotted-vertical {
+      opacity: 0.35;
+    }
+
+    // The sorted column: its name in bold, not a selection.
+    thead td.ui-state-active {
+      font-weight: 600;
+      color: var(--caelrik-fm-text);
+      background: var(--caelrik-fm-panel);
+      border-color: var(--caelrik-fm-border);
+    }
+
+    tr {
+      border: 0;
+      border-top: 1px solid var(--caelrik-fm-border);
+    }
+
+    tr:nth-child(odd) {
+      background: transparent;
+    }
+
+    td.ui-state-hover,
+    td.ui-state-active {
+      color: var(--caelrik-fm-selected-text);
+      background: var(--caelrik-fm-selected);
+    }
+  }
+
+  .elfinder-cwd.elfinder-table-header-sticky table {
+    border-top-color: var(--caelrik-fm-border);
+  }
+
+  // Without focus (a dialog is open), the selection is a light tint: dark text stays readable.
+  &.elfinder-disabled {
+    .elfinder-navbar-dir.ui-state-active,
+    .elfinder-cwd-filename.ui-state-hover,
+    .elfinder-cwd-view-list td.ui-state-hover {
+      color: var(--caelrik-fm-text);
+      background: var(--caelrik-fm-tint);
+    }
+  }
+
+  // The type badge on file icons: white on a color per kind of file, as elFinder's theme
+  // has them, from Bootstrap's palette (at least 4.5:1 with white).
+  .elfinder-cwd-icon::before {
+    color: #fff;
+    background-color: #5c636a;
+    border-radius: 0.25rem;
+  }
+
+  .elfinder-cwd-icon-text::before,
+  .elfinder-cwd-icon-plain::before,
+  .elfinder-cwd-icon-x-empty::before,
+  .elfinder-cwd-icon-rtf::before,
+  .elfinder-cwd-icon-html::before,
+  .elfinder-cwd-icon-css::before,
+  .elfinder-cwd-icon-xml::before { background-color: #0a58ca; }
+
+  .elfinder-cwd-icon-image::before { background-color: #146c43; }
+  .elfinder-cwd-icon-audio::before,
+  .elfinder-cwd-icon-video::before { background-color: #6f42c1; }
+  .elfinder-cwd-icon-pdf::before,
+  .elfinder-cwd-icon-postscript::before { background-color: #b02a37; }
+
+  .elfinder-cwd-icon-zip::before,
+  .elfinder-cwd-icon-x-zip::before,
+  .elfinder-cwd-icon-x-7z-compressed::before,
+  .elfinder-cwd-icon-x-gzip::before,
+  .elfinder-cwd-icon-x-tar::before,
+  .elfinder-cwd-icon-x-bzip::before,
+  .elfinder-cwd-icon-x-bzip2::before,
+  .elfinder-cwd-icon-x-rar::before,
+  .elfinder-cwd-icon-x-rar-compressed::before { background-color: #984c0c; }
+
+  .elfinder-cwd-icon-javascript::before,
+  .elfinder-cwd-icon-x-javascript::before,
+  .elfinder-cwd-icon-x-php::before,
+  .elfinder-cwd-icon-x-python::before,
+  .elfinder-cwd-icon-x-perl::before,
+  .elfinder-cwd-icon-x-sh::before,
+  .elfinder-cwd-icon-x-c::before,
+  .elfinder-cwd-icon-x-java::before,
+  .elfinder-cwd-icon-x-java-source::before { background-color: #6c4a7c; }
+
+  .elfinder-cwd-icon-msword::before,
+  .elfinder-cwd-icon-vnd-ms-word::before,
+  .elfinder-cwd-icon-vnd-openxmlformats-officedocument-wordprocessingml-document::before { background-color: #2b569a; }
+
+  .elfinder-cwd-icon-ms-excel::before,
+  .elfinder-cwd-icon-vnd-ms-excel::before,
+  .elfinder-cwd-icon-vnd-openxmlformats-officedocument-spreadsheetml-sheet::before { background-color: #107b10; }
+
+  .elfinder-cwd-icon-vnd-ms-powerpoint::before,
+  .elfinder-cwd-icon-vnd-openxmlformats-officedocument-presentationml-presentation::before { background-color: #b7472a; }
+
+  // Context menu and menu buttons: Bootstrap dropdowns.
+  .elfinder-contextmenu,
+  .elfinder-contextmenu-sub,
+  .elfinder-button-menu {
+    padding: 0.25rem;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: var(--caelrik-radius);
+    box-shadow: var(--bs-box-shadow);
+  }
+
+  .elfinder-contextmenu-item,
+  .elfinder-button-menu-item {
+    color: var(--bs-body-color);
+    border-radius: calc(var(--caelrik-radius) - 2px);
+
+    &.ui-state-hover,
+    &.ui-state-active {
+      color: var(--bs-body-color);
+      background: var(--bs-tertiary-bg);
+    }
+
+    .elfinder-button-icon {
+      color: var(--caelrik-fm-muted);
+    }
+  }
+
+  .elfinder-button-menu-item-selected {
+    font-weight: 600;
+  }
+
+  .elfinder-contextmenu-separator {
+    border-color: var(--bs-border-color);
+  }
+
+  .elfinder-contextmenu-arrow {
+    @include icon(map.get(icons.$caelrik-fm-icons, 'chevron'), 12px);
+
+    opacity: 0.6;
+  }
+
+  // Dialogs: Bootstrap modals.
+  .std42-dialog,
+  .std42-dialog .ui-widget-content {
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    background-clip: border-box;
+  }
+
+  .std42-dialog {
+    padding: 0;
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: var(--caelrik-radius);
+    box-shadow: var(--bs-box-shadow-lg);
+
+    &.elfinder-bg-translucent {
+      background: color-mix(in srgb, var(--bs-body-bg) 92%, transparent);
+    }
+
+    .ui-dialog-titlebar {
+      padding: 0.5rem 0.75rem;
+      font-weight: 600;
+      color: var(--bs-body-color);
+      background: var(--bs-tertiary-bg);
+      border: 0;
+      border-bottom: 1px solid var(--bs-border-color);
+      border-radius: var(--caelrik-radius) var(--caelrik-radius) 0 0;
+    }
+
+    .ui-dialog-titlebar .elfinder-titlebar-button,
+    .ui-dialog-titlebar .ui-dialog-titlebar-close {
+      color: var(--caelrik-fm-muted);
+      background: transparent;
+      border: 0;
+    }
+
+    .ui-dialog-titlebar .elfinder-titlebar-button:hover,
+    .ui-dialog-titlebar .ui-dialog-titlebar-close:hover {
+      color: var(--bs-body-color);
+    }
+
+    .ui-dialog-titlebar .ui-icon {
+      background-color: currentcolor;
+      border: 0;
+    }
+
+    .ui-dialog-buttonpane {
+      padding: 0.5rem 0.75rem;
+      background: transparent;
+      border-top: 1px solid var(--bs-border-color);
+    }
+
+    .ui-dialog-buttonpane button,
+    .ui-button {
+      padding: 0.25rem 0.75rem;
+      font-size: 0.875rem;
+      font-weight: 400;
+      color: var(--bs-body-color);
+      background: var(--bs-body-bg);
+      border: 1px solid var(--bs-border-color);
+      border-radius: var(--caelrik-radius);
+
+      &:hover,
+      &.ui-state-hover {
+        background: var(--bs-tertiary-bg);
+      }
+
+      &.ui-priority-primary,
+      &.elfinder-btncnt-0 {
+        color: #fff;
+        background: var(--bs-primary);
+        border-color: var(--bs-primary);
+      }
+
+      &.ui-priority-primary:hover,
+      &.elfinder-btncnt-0:hover {
+        background: color-mix(in srgb, var(--bs-primary) 85%, #000);
+      }
+    }
+  }
+
+  // Tabs in dialogs (help, preferences): Bootstrap's tabs.
+  .ui-tabs {
+    padding: 0;
+    border: 0;
+  }
+
+  .ui-tabs-nav {
+    padding: 0 0.5rem;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--bs-border-color);
+    border-radius: 0;
+  }
+
+  .ui-tabs-nav .ui-tabs-tab {
+    margin-bottom: -1px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--caelrik-radius) var(--caelrik-radius) 0 0;
+
+    .ui-tabs-anchor {
+      color: var(--bs-link-color);
+    }
+
+    &.ui-tabs-active {
+      background: var(--bs-body-bg);
+      border-color: var(--bs-border-color) var(--bs-border-color) var(--bs-body-bg);
+
+      .ui-tabs-anchor {
+        color: var(--bs-body-color);
+      }
+    }
+  }
+
+  .elfinder-help,
+  .elfinder-help .ui-widget-content {
+    background: var(--bs-body-bg);
+  }
+
+  // Dialogs' icons: a warning, a question, an error.
+  .elfinder-dialog-icon {
+    @include icon(map.get(icons.$caelrik-fm-icons, 'warning'), 32px);
+
+    color: var(--bs-warning);
+  }
+
+  .elfinder-dialog-icon-confirm {
+    @include icon(map.get(icons.$caelrik-fm-icons, 'confirm'), 32px);
+
+    color: var(--bs-primary);
+  }
+
+  .elfinder-dialog-icon-error {
+    @include icon(map.get(icons.$caelrik-fm-icons, 'error'), 32px);
+
+    color: var(--bs-danger);
+  }
+
+  .elfinder-ui-progressbar,
+  .elfinder-notify-progress {
+    background: var(--bs-primary);
+  }
+
+  .elfinder-notify-cancel .elfinder-notify-button {
+    color: var(--caelrik-fm-muted);
+    background: transparent;
+  }
+
+  // Quick Look keeps its dark window; its title bar icons are drawn in white.
+  .elfinder-quicklook-titlebar-icon {
+    background: transparent;
+    border: 0;
+
+    .ui-icon {
+      color: #fff;
+      background-color: currentcolor;
+      border: 0;
+    }
+  }
+
+  // Icons: the commands (toolbar, context menu), jQuery UI's, the tree's.
+  .elfinder-button-icon {
+    background-color: currentcolor;
+    background-image: none;
+    -webkit-mask: center / 16px 16px no-repeat;
+    mask: center / 16px 16px no-repeat;
+  }
+
+  @each $name, $uri in icons.$caelrik-fm-command-icons {
+    .elfinder-button-icon-#{$name} {
+      -webkit-mask-image: $uri;
+      mask-image: $uri;
+    }
+  }
+
+  .elfinder-button-icon-spinner {
+    animation: caelrik-fm-spin 1s linear infinite;
+  }
+
+  // jQuery UI's theme, not loaded, sizes its icons.
+  .ui-icon {
+    width: 16px;
+    height: 16px;
+    background-color: currentcolor;
+    background-image: none;
+    -webkit-mask: center / 12px 12px no-repeat;
+    mask: center / 12px 12px no-repeat;
+  }
+
+  @each $name, $uri in icons.$caelrik-fm-ui-icons {
+    .ui-icon-#{$name} {
+      -webkit-mask-image: $uri;
+      mask-image: $uri;
+    }
+  }
+
+  @each $name in ('close', 'minimize', 'full') {
+    .elfinder-icon-#{$name} {
+      -webkit-mask-image: map.get(icons.$caelrik-fm-icons, $name);
+      mask-image: map.get(icons.$caelrik-fm-icons, $name);
+    }
+  }
+
+  // The folder tree: folders, open folders, volumes, places, and the expand arrow.
+  .elfinder-navbar-icon {
+    @include icon(map.get(icons.$caelrik-fm-icons, 'folder'));
+  }
+
+  .elfinder-navbar-dir.elfinder-navbar-expanded > .elfinder-navbar-icon {
+    -webkit-mask-image: map.get(icons.$caelrik-fm-icons, 'folder-open');
+    mask-image: map.get(icons.$caelrik-fm-icons, 'folder-open');
+  }
+
+  .elfinder-navbar-root > .elfinder-navbar-icon {
+    -webkit-mask-image: map.get(icons.$caelrik-fm-icons, 'volume');
+    mask-image: map.get(icons.$caelrik-fm-icons, 'volume');
+  }
+
+  .elfinder-navbar-root-trash > .elfinder-navbar-icon {
+    -webkit-mask-image: map.get(icons.$caelrik-fm-icons, 'volume-trash');
+    mask-image: map.get(icons.$caelrik-fm-icons, 'volume-trash');
+  }
+
+  .elfinder-places .elfinder-navbar-root > .elfinder-navbar-icon,
+  .elfinder-places-root-icon {
+    -webkit-mask-image: map.get(icons.$caelrik-fm-icons, 'places');
+    mask-image: map.get(icons.$caelrik-fm-icons, 'places');
+  }
+
+  // The chevron is drawn by ::before: a mask on the arrow itself would also clip the 24px hit
+  // area its ::after gives it (_components.scss, WCAG 2.5.8).
+  .elfinder-navbar-arrow {
+    // Above the folder icon beside it, which its mask puts on a layer of its own.
+    z-index: 1;
+    background: none;
+    transition: transform 0.15s;
+
+    &::before {
+      @include icon(map.get(icons.$caelrik-fm-icons, 'chevron'), 10px);
+
+      position: absolute;
+      inset: 0;
+      content: '';
+      opacity: 0.7;
+    }
+  }
+
+  .elfinder-navbar-dir.elfinder-navbar-expanded > .elfinder-navbar-arrow {
+    transform: rotate(90deg);
+  }
+
+  .elfinder-rtl .elfinder-navbar-dir:not(.elfinder-navbar-expanded) > .elfinder-navbar-arrow {
+    transform: rotate(180deg);
+  }
+}
+
+// Tooltips and the dragged files are added to the page, outside the File Manager.
+.elfinder-ui-tooltip.ui-widget-content {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--bs-emphasis-color);
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--caelrik-radius);
+  box-shadow: var(--bs-box-shadow-sm);
+}
+
+@keyframes caelrik-fm-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caelrik-filemanager.elfinder {
+    .elfinder-button-icon-spinner { animation: none; }
+    .elfinder-navbar-arrow { transition: none; }
+  }
+}

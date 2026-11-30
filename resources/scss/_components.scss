@@ -4669,21 +4669,6 @@ td[aria-busy='true'] .caelrik-grid-editor {
   box-shadow: var(--caelrik-surface-shadow);
 }
 
-// elFinder shows the selected folder grey on grey (3.2:1) while it does not have focus
-// (.elfinder-disabled). Its theme.css loads after caelrik.css, so these selectors are
-// one class more specific than elFinder's. elFinder has no dark mode (its panels stay
-// light), so the selection stays light too: dark text on a light tint of the primary.
-.caelrik-filemanager.elfinder {
-  .elfinder-navbar .elfinder-navbar-dir.ui-state-active,
-  .elfinder-navbar .elfinder-navbar-dir.ui-state-hover,
-  .elfinder-cwd .elfinder-cwd-filename.ui-state-hover,
-  .elfinder-cwd table td.ui-state-hover {
-    color: #212529;
-    background: color-mix(in srgb, var(--bs-primary) 18%, #fff);
-    border-color: transparent;
-  }
-}
-
 // elFinder's folder-tree expand arrow is 12 x 14 px: give it a 24 x 24 px hit area without
 // changing how it looks (WCAG 2.5.8, Target Size). The root folder's arrow is only 6 px
 // from the tree's edge, so the area also covers the edge of the folder icon next to it.
