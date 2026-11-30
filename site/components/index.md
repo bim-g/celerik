@@ -10,7 +10,7 @@ Every component is a PHP class with a fluent API. It renders accessible Bootstra
 | [Tree list](./treelist) | `Caelrik\Ui\Components\TreeList` | – |
 | [Task board](./taskboard) | `Caelrik\Ui\Components\TaskBoard` | SortableJS 1 |
 | [Actions](./actions) | `Caelrik\Ui\Components\Action` | – |
-| [Chart](./chart) | `Caelrik\Ui\Components\Chart` | Chart.js 4 |
+| [Chart](./chart) | `Caelrik\Ui\Components\Chart` | Apache ECharts 6 |
 | [Form and fields](./form) | `Caelrik\Ui\Components\Form`, `Form\Field` | Parsley.js, Inputmask |
 | [Searchable selects and tags](./form#searchable-and-multiple-selects) | `Field::select()->searchable()`, `Field::tags()` | Tom Select 2 |
 | [Form layout and wizard](./form#layout) | `Form\Section`, `Form::columns()`, `Form::wizard()` | – |

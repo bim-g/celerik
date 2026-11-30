@@ -1,58 +1,166 @@
 import {
-  buildChartConfig, chartShape, LINE_DASHES, POINT_STYLES, renderDataTable, withColors,
+  buildChartOption, buildSeries, chartShape, LINE_DASHES, needsExtras, renderDataTable, SYMBOLS,
 } from '../../resources/js/chart-config.js';
+import {
+  colorMode, pickTheme, registerChartTheme, registeredThemes, resolveTheme, unwrapTheme,
+} from '../../resources/js/chart-theme.js';
 import { readOptions } from '../../resources/js/core.js';
 import { loadFixture } from './helpers.js';
 
-describe('chart config', () => {
-  test('builds a Chart.js config from the PHP options', () => {
-    const figure = loadFixture('chart');
-    const config = buildChartConfig(readOptions(figure));
+const theme = {
+  colors: ['#0d6efd', '#d63384', '#198754'], text: '#6c757d', title: '#212529', grid: '#dee2e6', surface: '#ffffff', font: 'system-ui',
+};
 
-    expect(config.type).toBe('bar');
-    expect(config.data.labels).toEqual(['Jan', 'Feb', 'Mar']);
-    expect(config.data.datasets[0]).toEqual({ label: 'Revenue', data: [1200, 1900, 1500] });
-    expect(config.options.plugins.title).toEqual({ display: true, text: 'Monthly revenue', font: { size: 14, weight: '600' } });
-    // The container is sized (a height or a CSS ratio); the chart fills it.
-    expect(config.options.maintainAspectRatio).toBe(false);
+describe('chart option', () => {
+  test('builds an ECharts option from the PHP options', () => {
+    const figure = loadFixture('chart');
+    const option = buildChartOption(readOptions(figure));
+
+    expect(option.xAxis).toMatchObject({ type: 'category', data: ['Jan', 'Feb', 'Mar'], boundaryGap: true });
+    expect(option.yAxis.type).toBe('value');
+    expect(option.series).toEqual([{ type: 'bar', name: 'Revenue', data: [1200, 1900, 1500] }]);
+    expect(option.title).toMatchObject({ show: true, text: 'Monthly revenue' });
+    // One series: no legend. The tooltip follows the axis, drawn without HTML (CSP).
+    expect(option.legend.show).toBe(false);
+    expect(option.tooltip).toEqual({ trigger: 'axis', renderMode: 'richText' });
+    // The chart is named by its title, not by ECharts' generated description.
+    expect(option.aria.label.enabled).toBe(false);
     expect(chartShape('bar')).toBe('wide');
     expect(chartShape('doughnut')).toBe('square');
   });
 
-  test('a fixed height disables the aspect ratio and raw options are merged', () => {
-    const config = buildChartConfig({ height: 300, options: { plugins: { legend: { display: false } } } });
+  test('raw options are merged last; arrays replace', () => {
+    const option = buildChartOption({
+      data: { labels: ['a'], datasets: [{ label: 'A', data: [1] }] },
+      options: { legend: { bottom: 0 }, yAxis: { name: 'Count' }, dataZoom: [{ type: 'inside' }] },
+    });
 
-    expect(config.options.maintainAspectRatio).toBe(false);
-    expect(config.options.plugins.legend.display).toBe(false);
-    expect(config.options.plugins.title.display).toBe(false);
+    expect(option.legend).toMatchObject({ bottom: 0, type: 'scroll' });
+    expect(option.yAxis).toEqual({ type: 'value', name: 'Count' });
+    expect(option.dataZoom).toEqual([{ type: 'inside' }]);
   });
 
   test('reduced motion turns animation off, unless PHP options set it', () => {
-    expect(buildChartConfig({}).options.animation).toBeUndefined();
-    expect(buildChartConfig({}, { reducedMotion: true }).options.animation).toBe(false);
+    expect(buildChartOption({}).animation).toBeUndefined();
+    expect(buildChartOption({}, { reducedMotion: true }).animation).toBe(false);
+    expect(buildChartOption({ options: { animation: true } }, { reducedMotion: true }).animation).toBe(true);
+  });
 
-    const config = buildChartConfig({ options: { animation: { duration: 200 } } }, { reducedMotion: true });
-    expect(config.options.animation).toEqual({ duration: 200 });
+  test('the page theme colors series, text and grid; without it, ECharts\' theme does', () => {
+    const data = { labels: ['Jan'], datasets: [{ label: 'A', data: [1] }] };
+    const option = buildChartOption({ data }, { theme });
+
+    expect(option.color).toEqual(theme.colors);
+    // The font only: labels inside shapes keep ECharts' contrasting color.
+    expect(option.textStyle).toEqual({ fontFamily: 'system-ui' });
+    expect(option.legend.textStyle.color).toBe('#6c757d');
+    expect(option.xAxis.axisLabel.color).toBe('#6c757d');
+    expect(option.title.textStyle.color).toBe('#212529');
+    expect(option.yAxis.splitLine.lineStyle.color).toBe('#dee2e6');
+    expect(option.backgroundColor).toBe('transparent');
+
+    const themed = buildChartOption({ data });
+    expect(themed).not.toHaveProperty('color');
+    expect(themed).not.toHaveProperty('textStyle');
+    expect(themed.yAxis).not.toHaveProperty('splitLine');
   });
 
   test('line charts tell series apart without color; dataset options from PHP win', () => {
-    const data = { labels: ['Jan'], datasets: [{ label: 'North', data: [1] }, { label: 'South', data: [2], pointStyle: 'cross' }] };
-    const config = buildChartConfig({ type: 'line', data });
+    const data = {
+      labels: ['Jan'],
+      datasets: [{ label: 'North', data: [1] }, { label: 'South', data: [2], symbol: 'emptyCircle', smooth: true }],
+    };
+    const option = buildChartOption({ type: 'line', data });
 
-    expect(config.data.datasets[0]).toMatchObject({ pointStyle: POINT_STYLES[0], borderDash: LINE_DASHES[0], label: 'North' });
-    expect(config.data.datasets[1]).toMatchObject({ pointStyle: 'cross', borderDash: LINE_DASHES[1] });
-    expect(config.options.plugins.legend.labels.usePointStyle).toBe(true);
-    expect(new Set(POINT_STYLES).size).toBe(POINT_STYLES.length);
-    expect(data.datasets[0]).not.toHaveProperty('pointStyle'); // the PHP options are not mutated
+    expect(option.series[0]).toMatchObject({ symbol: SYMBOLS[0], lineStyle: { type: LINE_DASHES[0] }, name: 'North' });
+    expect(option.series[1]).toMatchObject({ symbol: 'emptyCircle', lineStyle: { type: LINE_DASHES[1] }, smooth: true });
+    expect(option.legend.show).toBe(true);
+    expect(new Set(SYMBOLS).size).toBe(SYMBOLS.length);
+    expect(data.datasets[0]).not.toHaveProperty('symbol'); // the PHP options are not changed
   });
 
-  test('patterns: on for line, radar and scatter (no dashes), opt-in for others, opt-out', () => {
+  test('patterns: on for line, radar and scatter; decals when asked on bars and slices', () => {
     const data = { labels: ['Jan'], datasets: [{ label: 'A', data: [1] }] };
-    expect(buildChartConfig({ type: 'radar', data }).data.datasets[0].pointStyle).toBe('circle');
-    expect(buildChartConfig({ type: 'scatter', data }).data.datasets[0]).not.toHaveProperty('borderDash');
-    expect(buildChartConfig({ type: 'bar', data }).data.datasets[0]).not.toHaveProperty('pointStyle');
-    expect(buildChartConfig({ type: 'bar', data, patterns: true }).data.datasets[0].pointStyle).toBe('circle');
-    expect(buildChartConfig({ type: 'line', data, patterns: false }).data.datasets[0]).not.toHaveProperty('pointStyle');
+    expect(buildChartOption({ type: 'radar', data }).series[0].data[0].symbol).toBe('circle');
+    expect(buildChartOption({ type: 'scatter', data }).series[0]).not.toHaveProperty('lineStyle');
+    expect(buildChartOption({ type: 'bar', data }).aria.decal.show).toBe(false);
+    expect(buildChartOption({ type: 'bar', data, patterns: true }).aria.decal.show).toBe(true);
+    expect(buildChartOption({ type: 'line', data, patterns: false }).series[0]).not.toHaveProperty('symbol');
+  });
+
+  test('pie, doughnut and polar area: one ring per dataset, a slice per label', () => {
+    const data = { labels: ['A', 'B'], datasets: [{ label: '2025', data: [1, 2] }, { label: '2026', data: [3, 4] }] };
+
+    const [pie] = buildSeries({ ...data, datasets: [data.datasets[0]] }, 'pie', { theme });
+    expect(pie).toMatchObject({
+      type: 'pie', name: '2025', radius: ['0%', '75%'], data: [{ name: 'A', value: 1 }, { name: 'B', value: 2 }],
+    });
+    expect(pie.itemStyle).toEqual({ borderColor: '#ffffff', borderWidth: 2 });
+
+    const rings = buildSeries(data, 'doughnut');
+    expect(rings.map((ring) => ring.radius)).toEqual([['42%', '58%'], ['60%', '75%']]);
+    expect(buildSeries(data, 'polarArea')[0].roseType).toBe('area');
+    expect(buildChartOption({ type: 'pie', data }).tooltip.trigger).toBe('item');
+    expect(buildChartOption({ type: 'pie', data })).not.toHaveProperty('xAxis');
+  });
+
+  test('radar: an indicator per label, a value list per dataset', () => {
+    const option = buildChartOption({
+      type: 'radar', data: { labels: ['Speed', 'Range'], datasets: [{ label: 'A', data: [3, 4] }] },
+    });
+
+    expect(option.radar.indicator).toEqual([{ name: 'Speed' }, { name: 'Range' }]);
+    expect(option.series[0].data[0]).toMatchObject({ name: 'A', value: [3, 4] });
+  });
+
+  test('scatter and bubble: points on two value axes; a bubble is sized by its radius', () => {
+    const data = { datasets: [{ label: 'A', data: [{ x: 1, y: 2, r: 5 }, [3, 4]] }] };
+    const option = buildChartOption({ type: 'bubble', data });
+
+    expect(option.xAxis.type).toBe('value');
+    expect(option.series[0]).toMatchObject({ type: 'scatter', data: [[1, 2, 5], [3, 4]] });
+    expect(option.series[0].symbolSize([1, 2, 5])).toBe(10);
+    expect(option.series[0].symbolSize([3, 4])).toBe(8);
+    expect(option.tooltip.trigger).toBe('item');
+  });
+
+  test('a chart drawn from its options\' own series keeps their axes; Caelrik adds only colors and text', () => {
+    const option = buildChartOption({
+      title: 'Busy hours',
+      options: {
+        xAxis: { type: 'category', data: ['Mon', 'Tue'] },
+        yAxis: { type: 'category', data: ['9h', '12h'] },
+        series: [{ type: 'heatmap', data: [[0, 0, 5]] }],
+      },
+    }, { theme });
+
+    expect(option.series).toEqual([{ type: 'heatmap', data: [[0, 0, 5]] }]);
+    expect(option.xAxis).toMatchObject({ type: 'category', data: ['Mon', 'Tue'], axisLabel: { color: '#6c757d' } });
+    expect(option.xAxis).not.toHaveProperty('boundaryGap');
+    expect(option.yAxis).toMatchObject({ type: 'category', data: ['9h', '12h'] });
+    expect(option.legend.show).toBe(false);
+    expect(option.tooltip.trigger).toBe('item');
+  });
+
+  test('a dataZoom slider gets room under the x axis', () => {
+    const data = { labels: ['a'], datasets: [{ label: 'A', data: [1] }] };
+    expect(buildChartOption({ data }).grid.bottom).toBe(8);
+    expect(buildChartOption({ data, options: { dataZoom: [{ type: 'inside' }] } }).grid.bottom).toBe(8);
+    expect(buildChartOption({ data, options: { dataZoom: [{ type: 'inside' }, { type: 'slider' }] } }).grid.bottom).toBe(56);
+    expect(buildChartOption({ data, options: { dataZoom: {} } }).grid.bottom).toBe(56);
+  });
+
+  test('only charts that use more than Caelrik\'s chart types load the extras', () => {
+    const data = { labels: ['a'], datasets: [{ label: 'A', data: [1] }] };
+    expect(needsExtras({ type: 'line', data })).toBe(false);
+    expect(needsExtras({ type: 'bar', data, options: { legend: { bottom: 0 }, series: [{ type: 'line' }] } })).toBe(false);
+
+    expect(needsExtras({ data, options: { dataZoom: [{ type: 'inside' }] } })).toBe(true);
+    expect(needsExtras({ data, options: { toolbox: { feature: { saveAsImage: {} } } } })).toBe(true);
+    expect(needsExtras({ options: { series: [{ type: 'heatmap', data: [] }] } })).toBe(true);
+    expect(needsExtras({ options: { series: { type: 'funnel' } } })).toBe(true);
+    expect(needsExtras({ data: { datasets: [{ label: 'A', data: [1], markLine: { data: [{ type: 'average' }] } }] } })).toBe(true);
+    expect(needsExtras({ data: { datasets: [{ label: 'A', data: [1], type: 'line' }] } })).toBe(false);
   });
 
   test('renders an accessible data table for remote data', () => {
@@ -64,42 +172,59 @@ describe('chart config', () => {
 
     expect(table.caption.textContent).toBe('Signups');
     expect(table.querySelector('tbody tr:nth-child(2)').textContent).toBe('Tue5');
-    expect(table.classList.contains('visually-hidden')).toBe(true);
+    // In a visually hidden div: a table cannot be shrunk to 1px.
+    expect(table.parentElement.classList.contains('visually-hidden')).toBe(true);
+    expect(table.classList.contains('visually-hidden')).toBe(false);
   });
 });
 
-describe('flat colors', () => {
-  const theme = {
-    colors: ['#0d6efd', '#d63384', '#198754'], title: '#212529', surface: '#ffffff',
-  };
-  const data = { labels: ['Jan', 'Feb', 'Mar', 'Apr'], datasets: [{ label: 'A', data: [1, 2, 3, 4] }, { label: 'B', data: [4, 3, 2, 1] }] };
+describe('chart themes', () => {
+  afterEach(() => registeredThemes.clear());
 
-  test('lines and their points take solid palette colors, in order', () => {
-    const [a, b] = withColors(data, 'line', theme).datasets;
-    expect([a.borderColor, a.backgroundColor, a.pointBackgroundColor]).toEqual(['#0d6efd', '#0d6efd', '#0d6efd']);
-    expect(b.borderColor).toBe('#d63384');
+  test('the theme follows the color mode; the light one is the default', () => {
+    document.body.innerHTML = '<div data-bs-theme="dark"><figure id="f"></figure></div><figure id="g"></figure>';
+    expect(colorMode(document.getElementById('f'))).toBe('dark');
+    expect(colorMode(document.getElementById('g'))).toBe('light');
+
+    expect(pickTheme({ light: 'vintage', dark: 'dark' }, 'dark')).toBe('dark');
+    expect(pickTheme({ light: 'vintage' }, 'dark')).toBe('vintage');
+    expect(pickTheme({ light: 'vintage', dark: 'dark' }, 'light')).toBe('vintage');
+    expect(pickTheme(undefined, 'light')).toBeNull();
   });
 
-  test('bars are solid, a radar area is a light tint, slices take a color each', () => {
-    expect(withColors(data, 'bar', theme).datasets[1]).toMatchObject({ backgroundColor: '#d63384', borderWidth: 0 });
-    expect(withColors(data, 'radar', theme).datasets[0].backgroundColor).toBe('#0d6efd33');
-    expect(withColors(data, 'pie', theme).datasets[0]).toMatchObject({
-      backgroundColor: ['#0d6efd', '#d63384', '#198754', '#0d6efd'], borderColor: '#ffffff', borderWidth: 2,
-    });
+  test('a theme ECharts ships is loaded when a chart uses it', async () => {
+    const register = jest.fn();
+    const loaders = { vintage: jest.fn(async () => ({ default: { color: ['#d87c7c'] } })), shine: jest.fn() };
+
+    expect(await resolveTheme('vintage', { register, loaders })).toBe('vintage');
+    expect(register).toHaveBeenCalledWith('vintage', { color: ['#d87c7c'] });
+    expect(loaders.shine).not.toHaveBeenCalled();
+    expect(await resolveTheme(null, { register, loaders })).toBeNull();
   });
 
-  test('colors from PHP, a mixed chart and a missing palette are respected', () => {
-    const own = { ...data, datasets: [{ label: 'A', data: [1], borderColor: '#000000' }, { label: 'B', type: 'bar', data: [2] }] };
-    const [first, second] = withColors(own, 'line', theme).datasets;
-    expect(first).toEqual(own.datasets[0]);
-    expect(second.backgroundColor).toBe('#d63384');
-    expect(withColors(data, 'line', { colors: [] })).toBe(data);
+  test('a theme the page registers, and a Theme Builder export, unwrapped', async () => {
+    const register = jest.fn();
+    registerChartTheme('brand', { version: 1, themeName: 'brand', theme: { color: ['#0b5'] } });
+
+    expect(await resolveTheme('brand', { register })).toBe('brand');
+    expect(register).toHaveBeenCalledWith('brand', { color: ['#0b5'] });
+    expect(() => registerChartTheme('', {})).toThrow(TypeError);
+    expect(unwrapTheme({ color: ['#000'], theme: 'not a wrapper' })).toEqual({ color: ['#000'], theme: 'not a wrapper' });
   });
 
-  test('buildChartConfig colors the data before the patterns, and themes the title', () => {
-    const config = buildChartConfig({ type: 'line', data, title: 'Revenue' }, { theme });
-    expect(config.data.datasets[0]).toMatchObject({ borderColor: '#0d6efd', pointStyle: 'circle' });
-    expect(config.options.plugins.title).toMatchObject({ color: '#212529', font: { weight: '600' } });
-    expect(buildChartConfig({ type: 'line', data }).data.datasets[0]).not.toHaveProperty('borderColor');
+  test('a theme array from PHP gets a name of its own', async () => {
+    const register = jest.fn();
+    const first = await resolveTheme({ color: ['#123456'] }, { register });
+    const second = await resolveTheme({ color: ['#654321'] }, { register });
+
+    expect(first).not.toBe(second);
+    expect(register).toHaveBeenCalledWith(first, { color: ['#123456'] });
+  });
+
+  test('an unknown name falls back to the page colors, with a warning', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await resolveTheme('nope', { register: jest.fn(), loaders: {} })).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"nope"'));
+    warn.mockRestore();
   });
 });

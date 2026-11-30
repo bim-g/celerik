@@ -6,7 +6,9 @@ Caelrik UI is MIT licensed (see [LICENSE.md](LICENSE.md)). The built bundle in `
 |---|---|---|---|
 | [DataTables](https://datatables.net) (`datatables.net`, `datatables.net-bs5`) | 3.x | MIT | `chunks/grid-*.js`, `caelrik.css` |
 | [DataTables Buttons](https://datatables.net/extensions/buttons/) (`datatables.net-buttons`, `-bs5`) | 4.x | MIT | `chunks/grid-*.js`, `caelrik.css` |
-| [Chart.js](https://www.chartjs.org) | 4.x | MIT | `chunks/chart-*.js` |
+| [Apache ECharts](https://echarts.apache.org) (`echarts`: its core, the chart types and components Caelrik uses, and its themes) | 6.x | Apache-2.0 | `chunks/chart-*.js`, `chunks/chart-extras-*.js`, one chunk per theme (`chunks/vintage-*.js`…) |
+| [ZRender](https://github.com/ecomfe/zrender) (ECharts dependency) | 6.x | BSD-3-Clause | `chunks/chart-*.js` |
+| [tslib](https://github.com/microsoft/tslib) (ECharts dependency) | 2.x | 0BSD | `chunks/chart-*.js` |
 | [Parsley.js](https://parsleyjs.org) | 2.9 | MIT | `chunks/form-*.js` |
 | [Inputmask](https://github.com/RobinHerbots/Inputmask) | 5.x | MIT | `chunks/form-*.js` |
 | [Tom Select](https://tom-select.js.org) (base build and its `remove_button` plugin) | 2.x | Apache-2.0 | `chunks/select-*.js`, `chunks/select-*.css` |
@@ -34,6 +36,18 @@ Caelrik UI is MIT licensed (see [LICENSE.md](LICENSE.md)). The built bundle in `
 | [Bootstrap](https://getbootstrap.com) (CSS; `bootstrap.bundle.js` for Modal and Tabs) | 5.3 | MIT |
 | [jQuery](https://jquery.com) | 3.7 or 4 | MIT |
 | [elFinder](https://github.com/Studio-42/elFinder) (`studio-42/elfinder`, for the File Manager: connector, JS, CSS, images) | 2.1 | BSD-3-Clause |
+
+### Apache ECharts NOTICE
+
+```
+Apache ECharts
+Copyright 2017-2026 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
+```
+
+The chunks that bundle ECharts and ZRender (`chunks/chart-*.js`, `chunks/chart-extras-*.js`) start with this notice and their licenses, kept by the build (`build/echarts-themes.mjs`).
 
 Full license texts are in each package under `node_modules/<package>/LICENSE` after `npm install`. They must be kept with any redistribution of the files in `public/`.
 

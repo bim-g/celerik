@@ -7,7 +7,7 @@
 
 An open-source, Bootstrap-based UI component suite for PHP, inspired by Telerik UI. It works with plain PHP and has optional adapters for **Laravel 11+** and **Symfony 7**.
 
-Components are written in PHP and render accessible, escaped HTML. A small JS bundle then enhances them with proven open-source libraries: DataTables, Chart.js, Parsley.js, Inputmask, FullCalendar, Quill, FilePond, Notyf and elFinder. Each library (and its stylesheet) is loaded only on pages that use it.
+Components are written in PHP and render accessible, escaped HTML. A small JS bundle then enhances them with proven open-source libraries: DataTables, Apache ECharts, Parsley.js, Inputmask, FullCalendar, Quill, FilePond, Notyf and elFinder. Each library (and its stylesheet) is loaded only on pages that use it.
 
 > **Status: Phase 5 (data) in progress.** Grid, Chart, Form (with uploads, a rich text editor, selects, tags, dates, ratings, one-time codes, key-value lists, signatures, Markdown, code, an image editor for uploads, repeaters and wizards), Scheduler, Modal, Tabs, Notification, File Manager and ThemeBuilder are available, accessible to WCAG 2.2 AA and documented. The [roadmap](ROADMAP.md) lists the components still to come, toward Telerik UI's breadth.
 
@@ -77,7 +77,7 @@ Releases include the built bundle (`public/`), so no Node.js is needed to instal
 | PDF viewer | `Components\PdfViewer` | PDF.js | A PDF's pages with a text layer (read by screen readers, found by the browser's search), previous and next, a page number, zoom, and a download link always there |
 | Diagram | `Components\Diagram` | – | Flowcharts drawn by PHP as an SVG (boxes, terminals, decisions, labelled arrows, loops, lanes for long arrows), downwards or to the right, with every step and arrow also written as linked text |
 | Record view | `Components\RecordView` | – | A read-only record by sections (Filament's infolists): text, links, dates, numbers, yes/no, badges, lists, pictures; placeholders for empty values; 1 to 4 columns |
-| Chart | `Components\Chart` | Chart.js 4 | Embedded or remote data, `fromRows()`, hidden data table as text alternative |
+| Chart | `Components\Chart` | Apache ECharts 6 | Line, bar, pie, doughnut, radar, polar area, scatter and bubble; heatmaps, treemaps, funnels, sankeys and more through `options()`; ECharts themes; embedded or remote data, `fromRows()`, hidden data table as text alternative |
 | Form | `Components\Form` | Parsley.js, Inputmask | HTML5 rules, masks, CSRF, method spoofing, server errors and old input |
 | File upload | `Field::file()` + `Upload\UploadHandler` | FilePond 4 | Async or classic uploads; real MIME detection, extension whitelist, random names; falls back to a plain file input |
 | Rich text editor | `Field::editor()` + `Support\EditorHtml` | Quill 2 | Toolbar presets, accessible labelling, server-side sanitizing (`symfony/html-sanitizer`) |

@@ -65,6 +65,7 @@ caelrik/
 │           ├── DoctrineDataSource.php
 │           └── DoctrineEventSource.php
 │
+├── build/echarts-themes.mjs      # Vite plugin: ECharts themes as lazy chunks, license banner
 ├── bin/caelrik-theme             # preset / check / build a theme (vendor/bin/caelrik-theme)
 ├── theme/                        # theme.schema.json, contrast.json, presets/bootstrap.json
 │
@@ -73,7 +74,7 @@ caelrik/
 │   │   ├── index.js              # Bundle entry, registers initializers, window.Caelrik
 │   │   ├── core.js               # register / init / deepMerge / prefersReducedMotion
 │   │   ├── grid.js   grid-config.js
-│   │   ├── chart.js  chart-config.js
+│   │   ├── chart.js  chart-config.js  chart-theme.js  chart-extras.js  # ECharts; extras and themes load on demand
 │   │   ├── form.js   form-config.js
 │   │   ├── scheduler.js  scheduler-config.js  scheduler-dialog.js  # event dialog (keyboard editing)
 │   │   ├── editor.js  editor-config.js      # Quill, loaded only for forms with an editor

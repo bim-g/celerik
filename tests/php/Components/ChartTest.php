@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 
 final class ChartTest extends TestCase
 {
-    public function testRendersCanvasWithAccessibleNameAndDataTable(): void
+    public function testRendersASurfaceWithAccessibleNameAndDataTable(): void
     {
         $html = Chart::make('sales')
             ->type('bar')
@@ -20,8 +20,12 @@ final class ChartTest extends TestCase
             ->render();
 
         self::assertStringContainsString('<figure id="sales"', $html);
-        self::assertStringContainsString('<canvas role="img" aria-label="Sales &lt;2026&gt;">', $html);
-        self::assertStringContainsString('<table class="visually-hidden"><caption>Sales &lt;2026&gt;</caption>', $html);
+        self::assertStringContainsString(
+            '<div class="caelrik-chart__canvas"><div class="caelrik-chart__surface" role="img"'
+            . ' aria-label="Sales &lt;2026&gt;"></div></div>',
+            $html,
+        );
+        self::assertStringContainsString('<div class="visually-hidden caelrik-chart__data"><table><caption>Sales &lt;2026&gt;</caption>', $html);
         self::assertStringContainsString('<th scope="row">Feb</th><td>20.5</td>', $html);
     }
 
@@ -58,9 +62,10 @@ final class ChartTest extends TestCase
 
     public function testRawOptionsArePassedThrough(): void
     {
-        $options = Chart::make()->options(['plugins' => ['legend' => ['position' => 'bottom']]])->toArray();
+        $options = Chart::make()->options(['legend' => ['bottom' => 0], 'dataZoom' => [['type' => 'inside']]])->toArray();
 
-        self::assertSame('bottom', $options['options']['plugins']['legend']['position']);
+        self::assertSame(0, $options['options']['legend']['bottom']);
+        self::assertSame('inside', $options['options']['dataZoom'][0]['type']);
     }
 
     public function testRejectsUnknownType(): void
@@ -68,5 +73,61 @@ final class ChartTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         Chart::make()->type('pyramid');
+    }
+
+    public function testDatasetOptionsAreSeriesOptions(): void
+    {
+        $data = Chart::make()->labels(['Jan'])->dataset('Sales', [3], ['smooth' => true, 'stack' => 'total'])->toData();
+
+        self::assertSame([['label' => 'Sales', 'data' => [3], 'smooth' => true, 'stack' => 'total']], $data['datasets']);
+    }
+
+    public function testATheme(): void
+    {
+        self::assertArrayNotHasKey('theme', Chart::make()->toArray());
+        self::assertSame(['light' => 'vintage'], Chart::make()->theme('vintage')->toArray()['theme']);
+        self::assertSame(
+            ['light' => 'vintage', 'dark' => 'dark'],
+            Chart::make()->theme('vintage', 'dark')->toArray()['theme'],
+        );
+
+        $brand = ['color' => ['#0b5', '#e60'], 'backgroundColor' => 'transparent'];
+        self::assertSame(['light' => $brand, 'dark' => 'dark-bold'], Chart::make()->theme($brand, 'dark-bold')->toArray()['theme']);
+    }
+
+    public function testRejectsAThemeNameThatIsNotAName(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid chart theme name "../x"');
+
+        Chart::make()->theme('../x');
+    }
+
+    public function testRejectsAnEmptyThemeArray(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        Chart::make()->theme('vintage', []);
+    }
+
+    public function testListsTheThemesEChartsShips(): void
+    {
+        $directory = dirname(__DIR__, 3) . '/node_modules/echarts/theme';
+        if (!is_dir($directory)) {
+            self::markTestSkipped('Run npm install to compare with the themes ECharts ships.');
+        }
+        $shipped = array_map(static fn (string $file): string => basename($file, '.js'), glob($directory . '/*.js') ?: []);
+        sort($shipped);
+
+        self::assertSame($shipped, Chart::themes());
+    }
+
+    public function testARenderer(): void
+    {
+        self::assertArrayNotHasKey('renderer', Chart::make()->toArray());
+        self::assertSame('canvas', Chart::make()->renderer('canvas')->toArray()['renderer']);
+
+        $this->expectException(InvalidArgumentException::class);
+        Chart::make()->renderer('webgl');
     }
 }

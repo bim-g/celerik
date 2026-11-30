@@ -10,15 +10,26 @@ use Caelrik\Ui\Support\Html;
 use InvalidArgumentException;
 
 /**
- * Chart backed by Chart.js.
+ * Chart backed by Apache ECharts.
  *
  * Data is either embedded (labels() + dataset(), or fromRows()) or loaded from an
  * endpoint with url(); the endpoint returns `{"data": $chart->toData()}`.
  * A visually hidden data table is rendered as the text alternative (WCAG 1.1.1).
+ * Colors follow Bootstrap and the color mode, or an ECharts theme (theme()).
  */
 final class Chart extends Component
 {
     public const TYPES = ['line', 'bar', 'pie', 'doughnut', 'radar', 'polarArea', 'scatter', 'bubble'];
+
+    public const RENDERERS = ['svg', 'canvas'];
+
+    /** The themes ECharts ships (node_modules/echarts/theme), bundled one chunk each. */
+    private const BUILT_IN_THEMES = [
+        'azul', 'bee-inspired', 'blue', 'caravan', 'carp', 'cool', 'dark', 'dark-blue', 'dark-bold',
+        'dark-digerati', 'dark-fresh-cut', 'dark-mushroom', 'eduardo', 'forest', 'fresh-cut', 'fruit', 'gray',
+        'green', 'helianthus', 'infographic', 'inspired', 'jazz', 'london', 'macarons', 'macarons2', 'mint',
+        'rainbow', 'red', 'red-velvet', 'roma', 'royal', 'sakura', 'shine', 'tech-blue', 'v5', 'vintage',
+    ];
 
     private string $type = 'line';
 
@@ -37,6 +48,14 @@ final class Chart extends Component
     private ?int $height = null;
 
     private ?bool $patterns = null;
+
+    /** @var string|array<string, mixed>|null */
+    private string|array|null $theme = null;
+
+    /** @var string|array<string, mixed>|null */
+    private string|array|null $darkTheme = null;
+
+    private string $renderer = 'svg';
 
     public static function name(): string
     {
@@ -70,7 +89,8 @@ final class Chart extends Component
 
     /**
      * @param list<int|float|null|array<string, int|float>> $data
-     * @param array<string, mixed> $options Chart.js dataset options (backgroundColor, borderColor, tension...).
+     * @param array<string, mixed> $options ECharts series options (smooth, areaStyle, itemStyle, stack...),
+     *                                      merged into the series this dataset becomes.
      */
     public function dataset(string $label, array $data, array $options = []): self
     {
@@ -128,7 +148,8 @@ final class Chart extends Component
     }
 
     /**
-     * Fixed height in pixels. Without it the chart keeps Chart.js' default aspect ratio.
+     * Fixed height in pixels. Without it the chart is twice as wide as high (square for pie,
+     * doughnut, polar area and radar charts).
      */
     public function height(int $height): self
     {
@@ -142,12 +163,10 @@ final class Chart extends Component
     }
 
     /**
-     * @return array{labels: list<string|int|float>, datasets: list<array<string, mixed>>}
-     */
-    /**
      * Gives each series its own point shape and line dash, shown in the legend too, so series
      * can be told apart without color (WCAG 1.4.1). On by default for line, radar and
-     * scatter charts; options set per dataset are kept.
+     * scatter charts; on other charts it fills bars and slices with patterns (decals).
+     * Options set per dataset are kept.
      */
     public function patterns(bool $enabled = true): self
     {
@@ -156,6 +175,58 @@ final class Chart extends Component
         return $this;
     }
 
+    /**
+     * An ECharts theme instead of the colors of Bootstrap and the color mode:
+     * - the name of a theme ECharts ships: 'vintage', 'macarons', 'dark', 'shine'...
+     *   (see self::themes() for the list), loaded only when a chart uses it;
+     * - the name of a theme the page registers: Caelrik.registerChartTheme('brand', {...});
+     * - a theme as an array, e.g. a JSON file from the ECharts Theme Builder:
+     *   json_decode(file_get_contents('brand.json'), true).
+     *
+     * `$dark` is used instead when the page is in dark mode (data-bs-theme="dark").
+     *
+     * @param string|array<string, mixed> $theme
+     * @param string|array<string, mixed>|null $dark
+     */
+    public function theme(string|array $theme, string|array|null $dark = null): self
+    {
+        $this->theme = self::checkTheme($theme);
+        $this->darkTheme = $dark === null ? null : self::checkTheme($dark);
+
+        return $this;
+    }
+
+    /**
+     * Draws the chart as SVG (the default: sharp at any zoom, and in print) or on a canvas
+     * (faster with many thousands of points).
+     */
+    public function renderer(string $renderer): self
+    {
+        if (!in_array($renderer, self::RENDERERS, true)) {
+            throw new InvalidArgumentException(sprintf(
+                'Unsupported chart renderer "%s". Supported: %s.',
+                $renderer,
+                implode(', ', self::RENDERERS),
+            ));
+        }
+        $this->renderer = $renderer;
+
+        return $this;
+    }
+
+    /**
+     * The names of the themes ECharts ships, for theme().
+     *
+     * @return list<string>
+     */
+    public static function themes(): array
+    {
+        return self::BUILT_IN_THEMES;
+    }
+
+    /**
+     * @return array{labels: list<string|int|float>, datasets: list<array<string, mixed>>}
+     */
     public function toData(): array
     {
         return ['labels' => $this->labels, 'datasets' => $this->datasets];
@@ -170,19 +241,47 @@ final class Chart extends Component
             'title' => $this->showTitle ? $this->title : null,
             'height' => $this->height,
             'patterns' => $this->patterns,
+            'theme' => $this->theme === null ? null : array_filter(
+                ['light' => $this->theme, 'dark' => $this->darkTheme],
+                static fn (mixed $value): bool => $value !== null,
+            ),
+            'renderer' => $this->renderer === 'svg' ? null : $this->renderer,
             'options' => $this->options,
         ], static fn (mixed $value): bool => $value !== null && $value !== []);
     }
 
     public function render(): string
     {
-        $canvas = Html::tag('canvas', ['role' => 'img', 'aria-label' => $this->title], '');
+        $surface = Html::tag('div', [
+            'class' => 'caelrik-chart__surface',
+            'role' => 'img',
+            'aria-label' => $this->title,
+        ], '');
 
         return Html::tag(
             'figure',
             $this->rootAttributes(['caelrik-chart']),
-            Html::tag('div', ['class' => 'caelrik-chart__canvas'], $canvas) . $this->dataTable(),
+            Html::tag('div', ['class' => 'caelrik-chart__canvas'], $surface) . $this->dataTable(),
         );
+    }
+
+    /**
+     * @param string|array<string, mixed> $theme
+     * @return string|array<string, mixed>
+     */
+    private static function checkTheme(string|array $theme): string|array
+    {
+        if (is_string($theme) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]*$/', $theme) !== 1) {
+            throw new InvalidArgumentException(sprintf(
+                'Invalid chart theme name "%s": use letters, digits, "-" and "_".',
+                $theme,
+            ));
+        }
+        if (is_array($theme) && $theme === []) {
+            throw new InvalidArgumentException('A chart theme array cannot be empty.');
+        }
+
+        return $theme;
     }
 
     /**
@@ -208,12 +307,14 @@ final class Chart extends Component
             $body .= Html::tag('tr', [], $cells);
         }
 
-        return Html::tag(
+        // A table cannot be shrunk to Bootstrap's 1px: a long one would make the page taller.
+        // The div around it can.
+        return Html::tag('div', ['class' => 'visually-hidden caelrik-chart__data'], Html::tag(
             'table',
-            ['class' => 'visually-hidden'],
+            [],
             Html::tag('caption', [], Html::escape($this->title))
                 . Html::tag('thead', [], Html::tag('tr', [], $headers))
                 . Html::tag('tbody', [], $body),
-        );
+        ));
     }
 }

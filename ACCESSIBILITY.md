@@ -49,7 +49,7 @@ These come from the third-party libraries and are not fixed by Caelrik:
 - **FullCalendar**: days are not focusable; events and toolbar buttons are reached with Tab, not with arrow keys, and long months mean many tab stops.
 - **FilePond**: image previews have no text alternative beyond the file name.
 - **Quill**: the toolbar is not a `role="toolbar"` widget (each button is a tab stop), and its button names come from Quill, in English.
-- **Chart.js**: the canvas itself is an image; the data is available in the hidden table, not by exploring the chart.
+- **Apache ECharts** (Chart): the chart is an image; its points and its tooltip cannot be reached with the keyboard. The data is available in the hidden table. A chart drawn from its own series (`Chart::options()`) has no automatic table: the page must give one. The themes ECharts ships (`Chart::theme()`) are not checked for contrast.
 
 ## What your application must still do
 

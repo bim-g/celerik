@@ -101,7 +101,7 @@ The **Phase** column refers to the [roadmap](ROADMAP.md); "–" means not yet sc
 | Notification | Notyf | MIT | 2 ✅ (`Notification`) |
 | Actions: confirmation dialog, form in a modal (Filament) | Bootstrap Modal | MIT | 5 |
 | Record view (Filament infolists) | Native | – | 7 ✅ (`RecordView`) |
-| Stat tile, dashboard widgets | Native (SVG sparkline) + Chart.js in a TileLayout | MIT | 7 ✅ (`Stat`, `Stats`) |
+| Stat tile, dashboard widgets | Native (SVG sparkline) + a Chart in a TileLayout | – | 7 ✅ (`Stat`, `Stats`) |
 | Badge, Avatar, Chip | Native (Bootstrap) | MIT | 7 ✅ (`Badge`, `Avatar`, `Chip`) |
 | Tooltip, Popover | Native (WAI-ARIA tooltip; `<details>` popover) | MIT | 7 ✅ (`Tooltip`, `Popover`) |
 | ProgressBar, circular progress | Native (`<progress>`, SVG) | MIT | 7 ✅ (`Progress`) |
@@ -114,7 +114,7 @@ The **Phase** column refers to the [roadmap](ROADMAP.md); "–" means not yet sc
 
 | Component | Library | License | Phase |
 |---|---|---|---|
-| Chart (line, bar, pie, doughnut, radar, scatter…) | Chart.js | MIT | 1 ✅ |
+| Chart (line, bar, pie, doughnut, radar, scatter…; heatmap, treemap, funnel, sankey, candlestick… through `options()`) | Apache ECharts (Chart.js until 0.7) | Apache 2.0 | 1 ✅ |
 | Sparkline | Native SVG, drawn by PHP | – | 7 ✅ (`Stat::sparkline()`), 8 ✅ (`Sparkline`) |
 | Gauges (radial / linear) | Native SVG, drawn by PHP (`role="meter"`) | – | 8 ✅ (`Gauge`) |
 | Map | Leaflet | BSD-2 | 8 ✅ (`Map`) |

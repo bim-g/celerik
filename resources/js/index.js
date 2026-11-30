@@ -2,6 +2,7 @@ import 'datatables.net-bs5/css/dataTables.bootstrap5.css';
 import 'datatables.net-buttons-bs5/css/buttons.bootstrap5.css';
 import '../scss/caelrik.scss';
 
+import { registerChartTheme } from './chart-theme.js';
 import { autoInit, init, register } from './core.js';
 
 // Each library is loaded on demand, only on pages that contain that component.
@@ -75,7 +76,11 @@ document.addEventListener('submit', (event) => {
   }
 });
 
-const Caelrik = { register, init, notify };
+// Registers an ECharts theme for Chart::theme('name'), before or after charts load:
+// Caelrik.registerChartTheme('brand', {color: ['#0b5', '#e60']}).
+const Caelrik = {
+  register, init, notify, registerChartTheme,
+};
 window.Caelrik = Caelrik;
 
 autoInit();

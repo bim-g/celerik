@@ -51,7 +51,7 @@ final class CaelrikDemoController extends Controller
             ->type('line')
             ->title('Sign-ups over the last 14 days')
             ->fromRows($rows, 'day', ['signups' => 'Sign-ups'])
-            ->options(['scales' => ['y' => ['beginAtZero' => true, 'ticks' => ['precision' => 0]]]])
+            ->options(['yAxis' => ['min' => 0, 'minInterval' => 1]])
             ->height(320);
 
         return view('caelrik.chart', ['chart' => $chart]);
