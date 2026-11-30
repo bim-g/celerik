@@ -23,7 +23,10 @@ return AdminLayout::make('app')
         ->link('Settings', '#settings', icon: 'gear')
         ->divider()
         ->action(Action::request('logout', 'Sign out', '/demo-api/logout')->icon('box-arrow-right')))
-    ->breadcrumb(Breadcrumb::make()->item('Dashboard', '#dashboard', icon: 'house')->item('Members', '/members')->item('Ada Lovelace'))
+    ->breadcrumb(Breadcrumb::make()
+        ->item('Dashboard', '#dashboard', icon: 'house')
+        ->item('Members', '/members')
+        ->item('Ada Lovelace'))
     ->title('Ada Lovelace')
     ->content(Html::raw('<p>Engineer, member since 2024. Resize the window: below 992px, '
         . 'the navigation moves behind the menu button.</p>'));
