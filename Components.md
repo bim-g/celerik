@@ -114,7 +114,7 @@ The **Phase** column refers to the [roadmap](ROADMAP.md); "–" means not yet sc
 
 | Component | Library | License | Phase |
 |---|---|---|---|
-| Chart (line, bar, pie, doughnut, radar, scatter…; heatmap, treemap, funnel, sankey, candlestick… through `options()`) | Apache ECharts (Chart.js until 0.7) | Apache 2.0 | 1 ✅ |
+| Chart (line, bar, pie, doughnut, radar, scatter…; heatmap, treemap, funnel, sankey, candlestick… through `options()`) | Apache ECharts | Apache 2.0 | 1 ✅ |
 | Sparkline | Native SVG, drawn by PHP | – | 7 ✅ (`Stat::sparkline()`), 8 ✅ (`Sparkline`) |
 | Gauges (radial / linear) | Native SVG, drawn by PHP (`role="meter"`) | – | 8 ✅ (`Gauge`) |
 | Map | Leaflet | BSD-2 | 8 ✅ (`Map`) |
