@@ -9,7 +9,9 @@ return [
         ->task('build', 'Build the API', '2026-11-16', '2026-12-11', 40, ['design'], 'success')
         ->task('docs', 'Documentation', '2026-11-30', '2026-12-18', 0, ['design'], 'secondary')
         ->task('qa', 'Testing', '2026-12-07', '2026-12-18', depends: ['build'], color: 'warning')
-        ->milestone('release', 'Release', '2026-12-21', depends: ['qa', 'docs'], color: 'danger'),
+        ->milestone('release', 'Release', '2026-12-21', depends: ['qa', 'docs'], color: 'danger')
+        // Drag the bars, or use the Change buttons: the demo has no server, nothing is saved.
+        ->updateUrl('demo-api/tasks/{id}'),
     Gantt::make('sprint')->label('Sprint 12, by day')->scale('day')->today('2026-11-20')->dateFormat('D j')
         ->task('login', 'Login page', '2026-11-16', '2026-11-18', progress: 100)
         ->task('reset', 'Password reset', '2026-11-18', '2026-11-24', progress: 50, depends: ['login'])

@@ -515,6 +515,13 @@ $fixtures = [
         ->task('docs', 'Docs', '2026-11-16', '2026-11-20', depends: ['design'], color: 'secondary')
         ->milestone('release', 'Release', '2026-11-30', depends: ['build', 'docs'], color: 'danger'),
 
+    // Changeable tasks: week scale (10 px a day), from Monday 2026-11-02.
+    'gantt-edit' => Gantt::make('plan')->label('Plan')->today('2026-11-20')
+        ->task('design', 'Design', '2026-11-02', '2026-11-13', progress: 50)
+        ->task('build', 'Build <api>', '2026-11-16', '2026-11-27', depends: ['design'], color: 'success')
+        ->milestone('release', 'Release', '2026-11-30', depends: ['build'])
+        ->updateUrl('/tasks/{id}')->csrf('token-1'),
+
     'gauges' => new class () {
         public function render(): string
         {

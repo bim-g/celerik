@@ -69,3 +69,102 @@ test.describe('gantt', () => {
     });
   }
 });
+
+test.describe('gantt changes', () => {
+  const table = (page) => page.getByRole('table', { name: 'Release plan' });
+  const dates = (page, task) => table(page).getByRole('row', { name: new RegExp(`^${task}`) }).getByRole('cell');
+  const status = (page) => page.locator('#plan [data-caelrik-gantt-status]');
+  // Drags from the middle of a shape (or its left edge plus `at`) by dx pixels.
+  const drag = async (page, selector, dx, at = null) => {
+    // The mouse works in the window: the chart is further down the page.
+    await page.locator(selector).scrollIntoViewIfNeeded();
+    const box = await page.locator(selector).boundingBox();
+    const x = at === null ? box.x + box.width / 2 : box.x + at;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx / 2, y, { steps: 3 });
+    await page.mouse.move(x + dx, y, { steps: 3 });
+    await page.mouse.up();
+  };
+
+  test('dragging a bar moves its task by whole days, sends it, and the arrows follow', async ({ page }) => {
+    expect(await open(page)).toEqual([]);
+    await expect(page.locator('#plan .caelrik-gantt-help')).toContainText('Drag a bar to move its task');
+    const link = page.locator('#plan .caelrik-gantt-link[data-from="design"][data-to="build"]');
+    const before = await link.getAttribute('d');
+    const saved = page.waitForResponse((response) => response.url().endsWith('/gantt/tasks/design'));
+
+    // Week scale: 10 px a day; 31 px is 3 days.
+    await drag(page, '#plan .caelrik-gantt-bar[data-task="design"]', 31);
+    expect((await saved).status()).toBe(200);
+    await expect(dates(page, 'Design').nth(0)).toHaveText('Nov 5, 2026');
+    await expect(dates(page, 'Design').nth(1)).toHaveText('Nov 16, 2026');
+    await expect(status(page)).toHaveText('Design: Nov 5, 2026 to Nov 16, 2026, 50% done.');
+    expect(await link.getAttribute('d')).not.toBe(before);
+  });
+
+  test('an end changes one date, the triangle the progress', async ({ page }) => {
+    await open(page);
+    await drag(page, '#plan .caelrik-gantt-row:has([data-task="build"]) [data-edge="end"]', 20);
+    await expect(dates(page, 'Build').nth(1)).toHaveText('Nov 29, 2026');
+    await expect(status(page)).toHaveText('Build: Nov 16, 2026 to Nov 29, 2026.');
+
+    // Design's bar is 118 px: from its start to a quarter of it.
+    await drag(page, '#plan .caelrik-gantt-row:has([data-task="design"]) [data-edge="progress"]', -30);
+    await expect(dates(page, 'Design').nth(2)).toHaveText('25%');
+  });
+
+  test('the Change form does the same from the keyboard, and gives the focus back', async ({ page }) => {
+    await open(page);
+    const button = page.getByRole('button', { name: 'Change Build' });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Change Build' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('Start').fill('2026-11-18');
+    await dialog.getByLabel('End').fill('2026-11-30');
+    await dialog.getByLabel('Progress').fill('20');
+    await dialog.getByLabel('Progress').press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+    await expect(dates(page, 'Build').nth(0)).toHaveText('Nov 18, 2026');
+    await expect(dates(page, 'Build').nth(1)).toHaveText('Nov 30, 2026');
+    await expect(dates(page, 'Build').nth(2)).toHaveText('20%');
+    await expect(status(page)).toHaveText('Build: Nov 18, 2026 to Nov 30, 2026, 20% done.');
+  });
+
+  test('a refused change puts the task back, and says why', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Change Testing' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Change Testing' });
+    await dialog.getByLabel('Start').fill('2026-11-30');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(status(page)).toHaveText(
+      'Testing cannot start before December. Testing could not be changed. It is back as it was.',
+    );
+    await expect(dates(page, 'Testing').nth(0)).toHaveText('Dec 7, 2026');
+  });
+
+  test('without JavaScript the Change form is sent as a page', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto('/gantt');
+    await page.getByRole('button', { name: 'Change Design' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Change Design' });
+    await dialog.getByLabel('Start').fill('2026-11-09');
+    await dialog.getByLabel('End').fill('2026-11-20');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(page).toHaveURL(/\/gantt\?changed=design-2026-11-09$/);
+    await context.close();
+  });
+
+  for (const mode of MODES) {
+    test(`no axe-core violations with the Change form open (${mode})`, async ({ page }) => {
+      await open(page, { mode });
+      await page.getByRole('button', { name: 'Change Design' }).click();
+      await expect(page.getByRole('dialog', { name: 'Change Design' })).toBeVisible();
+      expect(await axeViolations(page, { include: 'body' })).toEqual([]);
+    });
+  }
+});

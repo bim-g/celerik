@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Caelrik\Ui\Tests\Components;
 
 use Caelrik\Ui\Components\Gantt;
+use Caelrik\Ui\Data\InvalidTaskChange;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use LogicException;
@@ -128,6 +129,125 @@ final class GanttTest extends TestCase
         yield 'color' => [static fn () => Gantt::make()->milestone('a', 'A', '2026-03-01', color: 'pink')];
         yield 'duplicate' => [static fn () => Gantt::make()->milestone('a', 'A', '2026-03-01')->milestone('a', 'B', '2026-03-02')];
         yield 'label' => [static fn () => Gantt::make()->labels(['nope' => 'x'])];
+        yield 'update method' => [static fn () => Gantt::make()->updateUrl('/tasks/{id}', 'DELETE')];
+    }
+
+    public function testAChartWithoutUpdateUrlHasNothingToChange(): void
+    {
+        $html = $this->launch()->render();
+
+        self::assertStringContainsString('data-caelrik-options="{}"', $html);
+        self::assertStringNotContainsString('caelrik-gantt-editable', $html);
+        self::assertStringNotContainsString('popover', $html);
+        self::assertStringNotContainsString('caelrik-gantt-handle', $html);
+        self::assertStringNotContainsString('role="status"', $html);
+        self::assertStringNotContainsString('data-name=', $html);
+    }
+
+    public function testChangeableTasksHaveHandlesAChangeFormAndTheirOptions(): void
+    {
+        $gantt = $this->launch()->updateUrl('/tasks/{id}/dates', 'put')->csrf('t<1>', '_csrf', 'X-Token');
+        $html = $gantt->render();
+
+        self::assertStringContainsString('class="caelrik-gantt caelrik-gantt-week caelrik-gantt-editable"', $html);
+        self::assertStringContainsString('<p class="caelrik-gantt-help">Drag a bar to move its task', $html);
+        self::assertStringContainsString(
+            '<div class="visually-hidden" role="status" data-caelrik-gantt-status></div>',
+            $html,
+        );
+        self::assertStringContainsString('<th scope="col" class="caelrik-gantt-actions">Change</th>', $html);
+        // Each row keeps what it shows, for the script: its name, its progress (none for a milestone).
+        self::assertStringContainsString('<tr data-task="design" data-name="Design" data-progress="100">', $html);
+        self::assertStringContainsString(
+            '<tr class="is-milestone" data-task="release" data-depends="build design" data-name="Release">',
+            $html,
+        );
+        // A bar's ends and its progress triangle (not on a milestone).
+        self::assertSame(2, substr_count($html, 'data-edge="start"'));
+        self::assertStringContainsString(
+            '<rect class="caelrik-gantt-handle" x="-1" y="4" width="6" height="20" data-edge="start"></rect>'
+            . '<rect class="caelrik-gantt-handle" x="115" y="4" width="6" height="20" data-edge="end"></rect>'
+            . '<polygon class="caelrik-gantt-progress-handle" points="119,21 124,27 114,27" data-edge="progress">',
+            $html,
+        );
+
+        // The Change button names its task; its form is a popover, sent as a page without JavaScript.
+        self::assertStringContainsString('popovertarget="launch-change-build"><svg', $html);
+        self::assertStringContainsString('<span class="visually-hidden">Change Build &lt;api&gt;</span>', $html);
+        self::assertStringContainsString(
+            '<div id="launch-change-build" class="caelrik-gantt-form" popover role="dialog"'
+            . ' aria-labelledby="launch-change-build-title"><form action="/tasks/build/dates" method="post"'
+            . ' data-task="build">',
+            $html,
+        );
+        self::assertStringContainsString(
+            '<input type="hidden" name="_method" value="PUT"><input type="hidden" name="_csrf" value="t&lt;1&gt;">',
+            $html,
+        );
+        self::assertStringContainsString('id="launch-change-build-end" name="end" value="2026-11-27" required>', $html);
+        self::assertStringContainsString(
+            'id="launch-change-build-progress" name="progress" value="40" min="0" max="100"',
+            $html,
+        );
+        // A milestone has one date, no end and no progress.
+        self::assertStringContainsString(
+            '<label class="form-label small mb-1" for="launch-change-release-start">Date</label>',
+            $html,
+        );
+        self::assertStringNotContainsString('launch-change-release-end', $html);
+
+        self::assertSame([
+            'from' => '2026-11-02',
+            'days' => 35,
+            'dayWidth' => 10,
+            'dateFormat' => 'M j, Y',
+            'method' => 'PUT',
+            'csrf' => ['token' => 't<1>', 'field' => '_csrf', 'header' => 'X-Token'],
+            'labels' => [
+                'changed' => '{task}: {start} to {end}, {progress} done.',
+                'changedDates' => '{task}: {start} to {end}.',
+                'changedMilestone' => '{task}: {start}.',
+                'failed' => '{task} could not be changed. It is back as it was.',
+                'invalid' => 'Enter a start and an end date, the end on or after the start, and a progress from 0 to 100.',
+            ],
+        ], $gantt->toArray());
+    }
+
+    public function testATaskChangeIsReadAndChecked(): void
+    {
+        $gantt = Gantt::make('plan')->labels(['invalid' => 'Check the dates.']);
+
+        $change = $gantt->taskChange(['start' => '2026-11-03', 'end' => '2026-11-10', 'progress' => '40']);
+        self::assertSame(['2026-11-03', '2026-11-10', 40], [
+            $change->start->format('Y-m-d'),
+            $change->end->format('Y-m-d'),
+            $change->progress,
+        ]);
+        // A milestone sends its date only; a task may have no progress.
+        $milestone = $gantt->taskChange(['start' => '2026-11-30', 'progress' => '']);
+        self::assertSame(['2026-11-30', '2026-11-30', null], [
+            $milestone->start->format('Y-m-d'),
+            $milestone->end->format('Y-m-d'),
+            $milestone->progress,
+        ]);
+
+        $refused = [
+            [],
+            ['start' => '2026-02-30'],
+            ['start' => ['2026-11-03']],
+            ['start' => '2026-11-10', 'end' => '2026-11-03'],
+            ['start' => '2026-11-03', 'progress' => '101'],
+            ['start' => '2026-11-03', 'progress' => '-1'],
+            ['start' => '2026-11-03', 'progress' => '4.5'],
+        ];
+        foreach ($refused as $input) {
+            try {
+                $gantt->taskChange($input);
+                self::fail('Accepted ' . json_encode($input));
+            } catch (InvalidTaskChange $error) {
+                self::assertSame(['message' => 'Check the dates.'], $error->toArray());
+            }
+        }
     }
 
     #[DataProvider('invalidConfigurations')]

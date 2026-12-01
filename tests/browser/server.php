@@ -51,7 +51,9 @@ use Caelrik\Ui\Components\ThemeBuilder;
 use Caelrik\Ui\Components\TileLayout;
 use Caelrik\Ui\Components\Toolbar;
 use Caelrik\Ui\Data\ArrayDataSource;
+use Caelrik\Ui\Components\Gantt;
 use Caelrik\Ui\Data\InvalidCardMove;
+use Caelrik\Ui\Data\InvalidTaskChange;
 use Caelrik\Ui\Data\InvalidCellEdit;
 use Caelrik\Ui\FileManager\FileManagerConfig;
 use Caelrik\Ui\FileManager\FileManagerConnector;
@@ -478,6 +480,37 @@ if ($path === '/map') {
 if (preg_match('#^/tiles/\d+/\d+/\d+\.svg$#', $path) === 1) {
     header('Content-Type: image/svg+xml');
     readfile(__DIR__ . '/map-tile.svg');
+    exit;
+}
+
+// The changeable Gantt chart (gantt-page.php): a change is checked and answered; the test
+// rule "Testing cannot start before December" is refused with a 422. A form sent without
+// JavaScript goes back to the page.
+if (preg_match('#^/gantt/tasks/([a-z]+)$#', $path, $match) === 1 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $page = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'XMLHttpRequest';
+    $token = $page ? ($_POST['_token'] ?? '') : ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+    if ($token !== 'test-token' || ($_POST['_method'] ?? '') !== 'PATCH') {
+        http_response_code(419);
+        header('Content-Type: application/json');
+        echo json_encode(['message' => 'The page expired.']);
+        exit;
+    }
+    try {
+        $change = Gantt::make('plan')->taskChange($_POST);
+        if ($match[1] === 'qa' && $change->start->format('Y-m-d') < '2026-12-01') {
+            throw new InvalidTaskChange('Testing cannot start before December.');
+        }
+        if ($page) {
+            header('Location: /gantt?changed=' . $match[1] . '-' . $change->start->format('Y-m-d'), true, 303);
+            exit;
+        }
+        header('Content-Type: application/json');
+        echo json_encode(['message' => 'Saved.']);
+    } catch (InvalidTaskChange $refusal) {
+        http_response_code(422);
+        header('Content-Type: application/json');
+        echo json_encode($refusal->toArray());
+    }
     exit;
 }
 

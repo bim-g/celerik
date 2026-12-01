@@ -10,6 +10,7 @@ Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types
 
 ### Added
 
+- **Gantt**: tasks change. With `updateUrl()` (and `csrf()`), a bar is dragged to move its task by whole days, its ends to change its dates, the triangle under it to change its progress, and a milestone to move it; Escape cancels. Each task also has a Change button with a form (start, end, progress) in the browser's popover: the same change from the keyboard, with a single click, and without JavaScript. The row, the bar and the arrows follow; the change is sent to the endpoint and read back with `taskChange()` (`TaskChange`, `InvalidTaskChange`: a 422 puts the task back and its message is read); `caelrik:taskchange` is fired.
 - **Chart**: ECharts themes. `theme($theme, $dark = null)` takes the name of a theme ECharts ships (`vintage`, `macarons`, `dark`…, listed by `Chart::themes()`), the name of a theme the page registers with `Caelrik.registerChartTheme()`, or a theme array, such as a JSON file from the ECharts Theme Builder; `$dark` is used in dark mode. Each built-in theme is a small chunk, loaded only by the charts that use it.
 - **Chart**: through `options()`, heatmaps, treemaps, sunbursts, funnels, sankeys, candlesticks, box plots and gauges, with zooming (`dataZoom`), color scales (`visualMap`), a toolbox (save as image…), calendars and mark lines, points and areas. They are in a second chunk, loaded only by the charts that use them.
 - **Chart**: `renderer('canvas')` for charts with many thousands of points; SVG is the default.
