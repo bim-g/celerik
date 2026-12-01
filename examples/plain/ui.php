@@ -32,7 +32,7 @@ if ($path === '/newsletter' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST')
     } else {
         // Post/Redirect/Get: the message survives the redirect in the session.
         $_SESSION['flash']['success'][] = sprintf('%s is now subscribed.', $_POST['email']);
-        header('Location: /interface', true, 303);
+        header('Location: /modal', true, 303);
         exit;
     }
 }

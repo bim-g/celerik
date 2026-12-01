@@ -89,11 +89,11 @@ The [Form page](./form) has a demo for each kind of field:
 
 ## Modal
 
-<Demo name="modal" :min-height="320" />
+<Demo name="modal" :min-height="520" />
 
 ## Notification
 
-<Demo name="notification" :min-height="220" />
+<Demo name="notification" :min-height="320" />
 
 ## Scheduler
 

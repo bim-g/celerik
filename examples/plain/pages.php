@@ -229,10 +229,7 @@ return [
         'docs' => 'tilelayout',
         'lead' => 'Tiles on a grid, moved and resized with the mouse or the keyboard, and remembered.',
     ],
-    '/tabs' => [
-        'title' => 'Tabs', 'icon' => 'segmented-nav', 'group' => 'Layout', 'demos' => ['tabs'], 'docs' => 'tabs',
-        'lead' => 'Panels behind tabs, chosen with the arrow keys.',
-    ],
+    '/tabs' => ['title' => 'Tabs', 'icon' => 'segmented-nav', 'group' => 'Layout', 'page' => 'tabs', 'docs' => 'tabs'],
     '/menus' => [
         'title' => 'Menus and toolbar', 'icon' => 'menu-down', 'group' => 'Layout', 'demos' => ['menus'],
         'docs' => 'menus',
@@ -248,17 +245,14 @@ return [
     ],
 
     // Feedback and overlays: what the page tells you.
-    '/interface' => ['title' => 'Modal with a form', 'icon' => 'window-stack', 'group' => 'Feedback',
-        'page' => 'interface',
-        'docs' => 'modal'],
     '/modal' => [
-        'title' => 'Modal', 'icon' => 'window', 'group' => 'Feedback', 'demos' => ['modal'], 'docs' => 'modal',
-        'lead' => 'A dialog that keeps focus inside, closes with Escape and returns focus to its button.',
+        'title' => 'Modal', 'icon' => 'window-stack', 'group' => 'Feedback', 'page' => 'modal', 'docs' => 'modal',
     ],
     '/notifications' => [
         'title' => 'Notifications', 'icon' => 'bell', 'group' => 'Feedback', 'demos' => ['notification'],
         'docs' => 'notification',
-        'lead' => 'Messages read by screen readers; errors stay until they are dismissed.',
+        'lead' => 'Each button shows a notification, as after an AJAX request. Messages are read by screen '
+            . 'readers; errors stay until they are dismissed.',
     ],
     '/display' => [
         'title' => 'Badges, tooltips, progress', 'icon' => 'tags', 'group' => 'Feedback', 'demos' => ['display'],

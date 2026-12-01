@@ -121,7 +121,7 @@ require __DIR__ . '/theme-builder.php';
 $pages = require __DIR__ . '/pages.php';
 $current = match ($path) {
     '/contact' => '/forms',
-    '/newsletter' => '/interface',
+    '/newsletter' => '/modal',
     default => $path,
 };
 

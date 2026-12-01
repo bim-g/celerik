@@ -2,7 +2,9 @@
 
 A Bootstrap 5 dialog, labelled by its title, with footer buttons that can submit a form placed in its body.
 
-<Demo name="modal" :min-height="340" />
+Each button opens a kind of dialog: a form (a click outside does not close it), a small confirmation in the middle of the window, long content that scrolls under a fixed title and buttons, and a dialog as large as the window.
+
+<Demo name="modal" :min-height="520" />
 
 <<< @/demos/modal.php
 

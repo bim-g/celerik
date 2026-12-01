@@ -34,7 +34,7 @@ The menu groups the components by kind:
 - **Editors**: editor and uploads, rich text, Markdown, code, image editor.
 - **Documents**: File manager, PDF viewer, Media player, QR codes and barcodes.
 - **Layout**: accordion, card and splitter, tile layout, tabs, menus and toolbar, actions, carousel.
-- **Feedback**: a modal with a form, modal, notifications, badges, tooltips and progress.
+- **Feedback**: modal (each kind of dialog, and a form checked by the server), notifications (a button for each kind), badges, tooltips and progress.
 - **Theme builder**.
 
 Each page links to its documentation and names the file its code is in.
@@ -43,12 +43,13 @@ The example's own pages have real endpoints:
 
 - **Dashboard** (`/`): `Stats` with a sparkline, the chart of people per city, the calendar's events, and a card for each page.
 - **Grid** (`/grid`): `/people.json` is the Grid endpoint. It accepts DataTables parameters and the simple format, for example `/people.json?page=2&per_page=5&sort=-name&search=paris`.
-- **Charts** (`/charts`): a line, a doughnut and a bar chart.
+- **Chart types** (`/charts`): every chart type, the bar chart from the people of the grid.
 - **Calendar** (`/calendar`): the Scheduler loads `/events.json?start=…&end=…` and posts changes as JSON to `/events/create`, `/events/update` and `/events/delete` with the `X-CSRF-TOKEN` header (see `calendar.php`). Events are kept in the session, in the server's time zone.
 - **Contact form** (`/forms`): the form posts to `/contact`. Server-side errors are shown with Bootstrap feedback, and the CSRF token is checked with `hash_equals`.
 - **Editor and uploads** (`/article`): the article form uploads files to `/upload/cover` and `/upload/attachments` (FilePond: POST returns an id, DELETE reverts). On submit, `/article` claims the ids, sanitizes the editor HTML with `EditorHtml::sanitize()`, and shows the result. Files are stored in the system temp directory, outside the web root.
 - **File manager** (`/files`): elFinder on a folder in the system temp directory. The connector is `/files/connector`, and elFinder's assets are served from `vendor/studio-42/elfinder` under `/elfinder/`. This demo only authorizes requests from this computer.
-- **Tabs and modals** (`/interface`): the tabs remember the selected tab in the URL hash. The newsletter form lives in a Modal: on a validation error the page reopens the modal (`open()`); on success it redirects and shows a Notification from the session flash.
+- **Tabs** (`/tabs`): tabs with icons remember the selected tab in the URL hash.
+- **Modal** (`/modal`): a button for each kind of dialog. The newsletter form lives in a Modal: on a validation error the page reopens the modal (`open()`); on success it redirects and shows a Notification from the session flash.
 - **Theme builder** (`/theme-builder`): previews the contact form, the grid, the tabs and the chart (only from this computer). Save keeps the theme in the session; the user menu switches the example to it (`?custom=1`, `/custom-theme.css` is `Theme::toCss()`).
 
 ## Light and dark mode

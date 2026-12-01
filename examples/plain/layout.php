@@ -40,6 +40,14 @@ const GROUP_ICONS = [
 ];
 const DOCS = 'https://kivudesign.github.io/caelrik/components/';
 
+// The components a documentation demo (site/demos/<name>.php) returns, as a list. The demo runs
+// in a scope of its own, so its variables ($notification…) do not replace the layout's.
+$pageDemoComponents = static function (string $name): array {
+    $result = require dirname(__DIR__, 2) . '/site/demos/' . $name . '.php';
+
+    return is_array($result) ? array_values($result) : [$result];
+};
+
 // The sidebar: the pages in order, the ones of a group under it (a group is built when added,
 // so its pages are gathered first). The group of the current page starts open.
 $groups = [];
@@ -77,8 +85,7 @@ if ($current === null) {
     $pageEntry = $pages[$current];
     $pageCards = '';
     foreach ($pageEntry['demos'] ?? [] as $pageDemo) {
-        $pageResult = require dirname(__DIR__, 2) . '/site/demos/' . $pageDemo . '.php';
-        $pageResult = is_array($pageResult) ? $pageResult : [$pageResult];
+        $pageResult = $pageDemoComponents($pageDemo);
         // A demo that lays its components out with HTML of its own (a row opened in one item,
         // closed in another) is one piece: it goes in one card.
         if (array_filter($pageResult, static fn (mixed $item): bool => $item instanceof RawHtml) !== []) {

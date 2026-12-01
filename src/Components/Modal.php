@@ -216,7 +216,11 @@ final class Modal extends Component
         ], Html::tag(
             'div',
             ['class' => 'modal-content'],
-            $header . Html::tag('div', ['class' => 'modal-body'], Html::content($this->body)) . $footer,
+            $header . Html::tag('div', [
+                'class' => 'modal-body',
+                // A body that scrolls is reached with Tab, so the arrow keys scroll it.
+                'tabindex' => $this->scrollable ? '0' : null,
+            ], Html::content($this->body)) . $footer,
         ));
 
         return Html::tag('div', array_merge($this->rootAttributes(['modal', 'fade', 'caelrik-modal']), [
