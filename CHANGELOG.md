@@ -41,6 +41,7 @@ Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types
 
 ### Development
 
+- CI runs the documentation site's tests on three runners at the same time, and the browser (a11y) tests on two (Playwright's `--shard`), so they finish sooner. The `docs` and `a11y` checks keep their names: each passes when all its parts pass.
 - The documentation has an example app: every demo in the plain PHP example's admin layout, with its grouped menu, light and dark mode, and an overview (`/example/`). A demo's "Open it in the example app" link opens it there, instead of the demo alone. The pages are static, written by `site/demos/build.php` from the same demos.
 - The File Manager has a live demo in the documentation: elFinder's connector is answered in the browser, from a sample folder.
 - The documentation's components are grouped by kind, as in the plain PHP example's menu: Data, Charts, Planning, Forms, Editors, Documents, Layout, Feedback and Theming. The sidebar has a group for each, with Markdown, Code and the Image editor opening the section that documents them, and the Overview lists each group's components with its demos.
