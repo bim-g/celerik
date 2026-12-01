@@ -11,7 +11,8 @@ export function sitePages() {
     for (const name of readdirSync(directory)) {
       const path = join(directory, name);
       if (statSync(path).isDirectory()) {
-        if (!['assets', 'demo-assets', 'demos'].includes(name)) {
+        // Demos and the example app are static pages, checked on their own (site.spec.mjs).
+        if (!['assets', 'demo-assets', 'demos', 'example'].includes(name)) {
           walk(path);
         }
       } else if (name.endsWith('.html') && name !== '404.html') {

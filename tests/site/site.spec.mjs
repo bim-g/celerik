@@ -46,9 +46,16 @@ for (const mode of ['light', 'dark']) {
   });
 }
 
-for (const name of demos) {
+// Each demo alone (demos/, in the documentation's frames), and in the example app (example/,
+// the admin layout around it, opened from the documentation), with the app's overview.
+const demoPages = [
+  ...demos.map((name) => ({ label: `demo ${name}`, path: `demos/${name}.html` })),
+  ...[...demos, 'index'].map((name) => ({ label: `example app ${name}`, path: `example/${name}.html` })),
+];
+
+for (const { label, path } of demoPages) {
   for (const mode of ['light', 'dark']) {
-    test(`demo ${name} (${mode}) starts with no errors or axe-core violations`, async ({ page }) => {
+    test(`${label} (${mode}) starts with no errors or axe-core violations`, async ({ page }) => {
       const errors = [];
       page.on('pageerror', (error) => errors.push(error.message));
       page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
@@ -63,12 +70,18 @@ for (const name of demos) {
       });
 
       await localTiles(page);
-      await page.goto(`demos/${name}.html?mode=${mode}`);
+      await page.goto(`${path}?mode=${mode}`);
       await page.waitForFunction(() => window.caelrikReady === document.querySelectorAll('[data-caelrik]').length, null, { timeout: 30_000 });
       await settled(page);
 
       expect(errors).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.dataset.bsTheme)).toBe(mode);
+      // The example app's layout and the demo in it have ids of their own.
+      expect(await page.evaluate(() => {
+        const seen = {};
+        document.querySelectorAll('[id]').forEach((element) => { seen[element.id] = (seen[element.id] ?? 0) + 1; });
+        return Object.keys(seen).filter((id) => seen[id] > 1);
+      })).toEqual([]);
       // The whole page: a layout demo (AdminLayout) has its app bar and sidebar outside <main>.
       expect(await axeViolations(page, (axe) => axe.include('body'))).toEqual([]);
     });

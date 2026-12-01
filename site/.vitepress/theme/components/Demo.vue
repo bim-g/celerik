@@ -16,6 +16,8 @@ const frame = ref(null);
 const height = ref(props.minHeight);
 const label = computed(() => props.title || props.name.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()));
 const src = computed(() => withBase(`/demos/${props.name}.html?mode=${isDark.value ? 'dark' : 'light'}`));
+// The same demo in the example app's admin layout (site/demos/example/build.php).
+const app = computed(() => withBase(`/example/${props.name}.html?mode=${isDark.value ? 'dark' : 'light'}`));
 
 let observer = null;
 let lastGrowth = 0;
@@ -60,7 +62,7 @@ onBeforeUnmount(() => observer?.disconnect());
 <template>
   <figure class="caelrik-demo">
     <div class="caelrik-demo__bar">
-      <a :href="src" target="_blank" rel="noopener">Open the demo in a new tab<span class="visually-hidden"> ({{ label }})</span></a>
+      <a :href="app" target="_blank" rel="noopener">Open it in the example app<span class="visually-hidden"> ({{ label }}, in a new tab)</span></a>
     </div>
     <iframe
       ref="frame"
