@@ -6,7 +6,10 @@ $first = ['Ada', 'Alan', 'Grace', 'Linus', 'Margaret', 'Dennis', 'Barbara', 'Ken
 $last = [
     'Lovelace', 'Turing', 'Hopper', 'Torvalds', 'Hamilton', 'Ritchie', 'Liskov', 'Thompson', 'Allen', 'Berners-Lee',
 ];
-$cities = ['Paris', 'London', 'Montreal', 'Berlin', 'Dakar'];
+// Weighted, so the charts have something to show: Paris 4 in 13, London 3, Berlin 3,
+// Montreal 2, Dakar 1.
+$cities = ['Paris', 'London', 'Paris', 'Berlin', 'Montreal', 'Paris', 'London', 'Dakar', 'Berlin', 'Paris',
+    'London', 'Montreal', 'Berlin'];
 
 $people = [];
 for ($i = 1; $i <= 250; $i++) {
@@ -15,7 +18,7 @@ for ($i = 1; $i <= 250; $i++) {
         'id' => $i,
         'name' => $name,
         'email' => strtolower(str_replace(' ', '.', $name)) . $i . '@example.com',
-        'city' => $cities[$i % 5],
+        'city' => $cities[$i % count($cities)],
     ];
 }
 

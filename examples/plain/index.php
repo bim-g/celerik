@@ -1,18 +1,18 @@
 <?php
 
 /**
- * Framework-free example: Grid, Chart, Scheduler, Forms, Tabs, Modal and Notifications with plain PHP.
+ * Framework-free example: an admin application made of Caelrik UI components, with plain PHP.
  *
  *     composer install && npm install && npm run build
  *     php -S localhost:8000 examples/plain/index.php
+ *
+ * index.php serves the assets and the endpoints, then one page in the admin layout
+ * (layout.php): the dashboard, or a component's page from pages/.
  */
 
 declare(strict_types=1);
 
-use Caelrik\Ui\Assets;
 use Caelrik\Ui\Components\Chart;
-use Caelrik\Ui\Components\Form;
-use Caelrik\Ui\Components\Form\Field;
 use Caelrik\Ui\Components\Grid;
 use Caelrik\Ui\Data\ArrayDataSource;
 
@@ -32,6 +32,13 @@ if (str_starts_with($path, '/assets/')) {
     $types = ['css' => 'text/css', 'js' => 'text/javascript', 'map' => 'application/json'];
     header('Content-Type: ' . ($types[pathinfo($file, PATHINFO_EXTENSION)] ?? 'application/octet-stream'));
     readfile($file);
+    exit;
+}
+
+// The example's own look: the admin layout's spacing, cards and sidebar (example.css).
+if ($path === '/example.css') {
+    header('Content-Type: text/css');
+    readfile(__DIR__ . '/example.css');
     exit;
 }
 
@@ -55,9 +62,10 @@ if ($path === '/people.json') {
 $perCity = array_count_values(array_column($people, 'city'));
 ksort($perCity);
 
+// Its card says what it is: the chart's own title is for screen readers only.
 $chart = Chart::make('cities')
     ->type('bar')
-    ->title('People per city')
+    ->title('People per city', visible: false)
     ->labels(array_keys($perCity))
     ->dataset('People', array_values($perCity))
     ->height(280);
@@ -65,132 +73,47 @@ $chart = Chart::make('cities')
 session_start();
 $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
 
+// ?mode=dark or ?mode=light: Bootstrap's color mode. ?custom=1: the theme saved with the
+// theme builder, ?custom=0 the default one. Both are remembered for the next pages.
+if (isset($_GET['mode'])) {
+    $_SESSION['mode'] = $_GET['mode'] === 'dark' ? 'dark' : 'light';
+}
+if (isset($_GET['custom'])) {
+    $_SESSION['custom'] = $_GET['custom'] === '1';
+}
+$mode = $_SESSION['mode'] ?? 'light';
+$customTheme = ($_SESSION['custom'] ?? false) && isset($_SESSION['theme']) ? '/custom-theme.css' : null;
+
+// The endpoints, and the components their pages show.
 require __DIR__ . '/calendar.php';
 require __DIR__ . '/article.php';
-
-$errors = [];
-$message = null;
-
-if ($path === '/contact' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    if (!hash_equals($_SESSION['csrf'], (string) ($_POST['_token'] ?? ''))) {
-        http_response_code(419);
-        exit('Invalid CSRF token.');
-    }
-    if (filter_var($_POST['email'] ?? '', FILTER_VALIDATE_EMAIL) === false) {
-        $errors['email'] = 'Please enter a valid e-mail address.';
-    }
-    if (mb_strlen(trim((string) ($_POST['message'] ?? ''))) < 10) {
-        $errors['message'] = 'The message must be at least 10 characters.';
-    }
-    $message = $errors === [] ? 'Thanks, your message was sent.' : null;
-}
-
-// ?mode=dark: Bootstrap's dark mode. ?custom=1: the theme saved with the theme builder
-// (theme-builder.php).
-$mode = ($_GET['mode'] ?? '') === 'dark' ? 'dark' : 'light';
-$customTheme = isset($_GET['custom'], $_SESSION['theme']) ? '/custom-theme.css' : null;
-
-$form = Form::make('contact')
-    ->action('/contact')
-    ->csrf($_SESSION['csrf'])
-    ->add(
-        Field::text('name')->required()->maxLength(80),
-        Field::email('email')->required(),
-        Field::tel('phone')->mask('(999) 999-9999')->help('Optional.'),
-        Field::textarea('message')->required()->minLength(10),
-    )
-    ->errors($errors)
-    // Only re-fill this form when it is the one that was posted.
-    ->values($path === '/contact' && $message === null ? $_POST : [])
-    ->submit('Send');
-
+require __DIR__ . '/contact.php';
 require __DIR__ . '/ui.php';
 require __DIR__ . '/files.php';
 require __DIR__ . '/theme-builder.php';
 
-?>
-<!doctype html>
-<html lang="en" data-bs-theme="<?= $mode ?>">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Caelrik UI — plain PHP example</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/jquery@4.0.0/dist/jquery.min.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
-    <?= Assets::tags('/assets', customTheme: $customTheme) ?>
-</head>
-<body>
-<main class="container py-4">
-    <h1 class="h3 mb-3">Caelrik UI — plain PHP</h1>
-    <nav class="mb-4 small" aria-label="Theme">
-        Mode:
-        <?php foreach (['light', 'dark'] as $m) : ?>
-            <?php $current = $m === $mode && $customTheme === null ? ' aria-current="page"' : '' ?>
-            <a href="?mode=<?= $m ?>"<?= $current ?>><?= ucfirst($m) ?></a>
-        <?php endforeach ?>
-        <?php if (isset($_SESSION['theme'])) : ?>
-            <?php $current = $customTheme === null ? '' : ' aria-current="page"' ?>
-            · <a href="?custom=1&amp;mode=<?= $mode ?>"<?= $current ?>>Saved theme</a>
-        <?php endif ?>
-        · <a href="/theme-builder">Theme builder</a>
-    </nav>
+// The pages: path => [title, icon, file in pages/, the sidebar's group]. A form posted to
+// its own URL shows its page again, with the errors or the result.
+$pages = [
+    '/' => ['Dashboard', 'speedometer2', 'dashboard', null],
+    '/grid' => ['Grid', 'table', 'grid', 'Data'],
+    '/charts' => ['Charts', 'bar-chart-line', 'charts', 'Data'],
+    '/calendar' => ['Calendar', 'calendar3', 'calendar', 'Data'],
+    '/forms' => ['Contact form', 'ui-checks', 'forms', 'Forms'],
+    '/article' => ['Editor and uploads', 'pencil-square', 'article', 'Forms'],
+    '/files' => ['File manager', 'folder2-open', 'files', null],
+    '/interface' => ['Tabs and modals', 'window-stack', 'interface', null],
+    '/theme-builder' => ['Theme builder', 'palette', 'theme-builder', null],
+];
+$current = match ($path) {
+    '/contact' => '/forms',
+    '/newsletter' => '/interface',
+    default => $path,
+};
 
-    <section class="mb-5" aria-labelledby="grid-title">
-        <h2 id="grid-title" class="h5">Grid (server-side)</h2>
-        <?= $grid ?>
-    </section>
+if (!isset($pages[$current])) {
+    http_response_code(404);
+    $current = null;
+}
 
-    <section class="mb-5" aria-labelledby="chart-title">
-        <h2 id="chart-title" class="h5">Chart</h2>
-        <?= $chart ?>
-    </section>
-
-    <section class="mb-5" aria-labelledby="scheduler-title">
-        <h2 id="scheduler-title" class="h5">Scheduler</h2>
-        <p class="text-body-secondary small">
-            Drag or resize an event to move it, select a time range to create one, click an event to delete it.
-        </p>
-        <?= $scheduler ?>
-    </section>
-
-    <section class="mb-5" aria-labelledby="form-title">
-        <h2 id="form-title" class="h5">Form</h2>
-        <?= $form ?>
-    </section>
-
-    <section class="mb-5" aria-labelledby="files-title">
-        <h2 id="files-title" class="h5">File manager</h2>
-        <?= $fileManager ?>
-    </section>
-
-    <section class="mb-5" aria-labelledby="ui-title">
-        <h2 id="ui-title" class="h5">Tabs, modal and notifications</h2>
-        <?= $tabs ?>
-        <p class="mt-3"><?= $newsletterModal->trigger('Subscribe to the newsletter') ?></p>
-        <?= $newsletterModal ?>
-    </section>
-
-    <section class="mb-5" aria-labelledby="article-title">
-        <h2 id="article-title" class="h5">Rich text and uploads</h2>
-        <?php if ($article !== null) : ?>
-            <div class="alert alert-success" role="status">
-                <p class="mb-2">Published “<?= htmlspecialchars($article['title']) ?>”.</p>
-                <p class="mb-2 small">
-                    Cover: <?= htmlspecialchars($article['cover']->originalName) ?>
-                    (<?= htmlspecialchars($article['cover']->mimeType) ?>,
-                    stored as <?= htmlspecialchars($article['cover']->name) ?>)
-                    <?php foreach ($article['attachments'] as $file) : ?>
-                        <br>Attachment: <?= htmlspecialchars($file->originalName) ?>
-                    <?php endforeach ?>
-                </p>
-                <?php /* Sanitized by EditorHtml::sanitize(), so it is safe to output as HTML. */ ?>
-                <div class="border rounded p-2 bg-body"><?= $article['body'] ?></div>
-            </div>
-        <?php endif ?>
-        <?= $articleForm ?>
-    </section>
-</main>
-<?= $notification ?>
-</body>
-</html>
+require __DIR__ . '/layout.php';

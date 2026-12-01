@@ -40,6 +40,7 @@ Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types
 ### Development
 
 - The File Manager has a live demo in the documentation: elFinder's connector is answered in the browser, from a sample folder.
+- The plain PHP example (`examples/plain`) is an admin application instead of one long page: an AdminLayout with a sidebar menu (icons, groups), a light and dark switch and a user menu; a dashboard with stats, a chart and an agenda; and a page for each component, each with its breadcrumb and a sentence on what it shows. Its look is its own stylesheet (`example.css`), on Bootstrap's variables.
 - The Admin layout's documentation page no longer grows forever: its demo was taller than its frame (the layout fills the window, plus the demo page's padding), so the frame kept growing and the rest of the page could not be reached. A layout demo is now the whole page, without a second `<main>` around it, and a demo frame stops growing when its page grows with it.
 - Commit messages and pull request titles start with a tag instead of a Conventional Commits type: `[NEW] grid: column filters`, `[FIX] a11y: focus ring on tabs`. [CONTRIBUTING.md](CONTRIBUTING.md) lists the tags; the pull request labels, the release notes (with new **Enhancements** and **Security** sections), Dependabot and the release commit follow them, and the **Commit tags** check fails a pull request whose title or commits do not start with a tag.
 

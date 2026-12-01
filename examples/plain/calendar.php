@@ -37,6 +37,9 @@ $scheduler = Scheduler::make('calendar')
     ->url('/events.json')
     ->view('week')
     ->firstDay(1)
+    // The server's time zone, in which the events are stored: the calendar shows the same
+    // times as the rest of the application, wherever the browser is.
+    ->timeZone(date_default_timezone_get())
     ->businessHours('08:00', '18:00')
     ->slotTimes('07:00', '20:00')
     ->createUrl('/events/create')
