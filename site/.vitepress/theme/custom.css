@@ -96,19 +96,20 @@
   border-radius: var(--caelrik-docs-radius);
 }
 
-/* The secondary button is outlined, not a grey pill. */
+/* The secondary button is outlined, not a grey pill, on the page's solid color: the dotted
+   grid stays around it. Its hover tint is laid over that color. */
 :root .VPButton.VPButton.alt {
-  background-color: transparent;
+  background-color: var(--vp-c-bg);
   border-color: var(--vp-c-divider);
 }
 
 :root .VPButton.VPButton.alt:hover {
-  background-color: var(--vp-c-default-soft);
+  background: linear-gradient(var(--vp-c-default-soft), var(--vp-c-default-soft)), var(--vp-c-bg);
 }
 
-/* Home page features: outlined, not grey cards. */
+/* Home page features: outlined cards on the page's solid color, not grey ones. */
 :root .VPFeature.VPFeature {
-  background-color: transparent;
+  background-color: var(--vp-c-bg);
   border: 1px solid var(--vp-c-divider);
   border-radius: var(--caelrik-docs-radius);
 }
@@ -183,5 +184,29 @@
      a solid strip. */
   :root .VPDoc .aside-curtain {
     display: none;
+  }
+}
+
+/* From 1440px, VitePress widens the sidebar to the window's edge, so its links line up with
+   the centered content. Only its own column is solid, with a line at its start: the dots
+   fill the margin on the left as they do on the right. */
+@media (min-width: 1440px) {
+  :root {
+    --caelrik-docs-margin: max(0px, calc((100vw - (var(--vp-layout-max-width) - 64px)) / 2 - 32px));
+  }
+
+  :root .VPSidebar.VPSidebar {
+    background: linear-gradient(
+      to right,
+      transparent var(--caelrik-docs-margin),
+      var(--vp-c-divider) var(--caelrik-docs-margin),
+      var(--vp-c-divider) calc(var(--caelrik-docs-margin) + 1px),
+      var(--vp-sidebar-bg-color) calc(var(--caelrik-docs-margin) + 1px)
+    );
+  }
+
+  /* The solid strip behind the logo starts at the column too: it carries the line. */
+  :root .VPSidebar .curtain {
+    box-shadow: inset 1px 0 var(--vp-c-divider);
   }
 }
