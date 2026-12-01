@@ -149,22 +149,43 @@ body {
   font-size: 0.925rem;
 }
 
-.example-tile:has(.stretched-link:hover) {
-  border-color: var(--bs-primary-border-subtle);
+.example-tile-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.375rem;
+  margin-top: auto;
+  font-size: 0.875rem;
 }
 
-.example-tile .stretched-link {
-  color: inherit;
+.example-tile-links a {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--bs-border-radius-pill);
+  background-color: var(--bs-tertiary-bg);
+  color: var(--bs-emphasis-color);
   text-decoration: none;
 }
 
-.example-tile .stretched-link:focus-visible {
-  outline: none;
+.example-tile-links a:hover {
+  background-color: var(--bs-primary-bg-subtle);
+  color: var(--bs-primary-text-emphasis);
 }
 
-.example-tile:has(.stretched-link:focus-visible) {
-  outline: 2px solid var(--bs-focus-ring-color, var(--bs-primary));
-  outline-offset: 2px;
+/* Under the title: the page's documentation, and where its code is. */
+.example-lead-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin-top: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.example-lead-links code {
+  color: var(--bs-emphasis-color);
+}
+
+.example-lead-links .caelrik-icon {
+  margin-inline-end: 0.375em;
 }
 
 /* The dashboard's agenda. */

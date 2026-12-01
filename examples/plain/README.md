@@ -1,6 +1,6 @@
 # Plain PHP example
 
-An admin application made only of Caelrik UI components, without any framework: a sidebar menu, a dashboard, and a page for each component.
+An admin application made only of Caelrik UI components, without any framework: a sidebar menu grouped by kind of component, a dashboard, and a page for every component and its options (50 pages).
 
 ```bash
 composer install
@@ -14,14 +14,32 @@ Open <http://localhost:8000>.
 
 | File | What it does |
 |---|---|
-| `index.php` | The front controller: serves the bundle (`/assets/`), the stylesheet and the endpoints, then the page. Its `$pages` list is the menu. |
+| `index.php` | The front controller: serves the bundle (`/assets/`), the stylesheet and the endpoints, then the page. |
+| `pages.php` | The menu: every page, in its group, with its icon, its sentence and its documentation page. |
 | `layout.php` | The admin layout around every page: `AdminLayout`, the sidebar `Navigation` (icons, groups), the light and dark switch, the `UserMenu` and the `Breadcrumb`. |
-| `pages/*.php` | One page each: it returns the sentence under its title and its content, in `Card`s. |
+| `pages/*.php` | The example's own pages, with real endpoints: it returns the sentence under its title and its content, in `Card`s. |
+| `../../site/demos/*.php` | The documentation's demos, shown by the other pages: the same code as on the documentation site, each component in a `Card`. Their requests (`/demo-api/…`) are answered with a message, and nothing is saved. |
 | `example.css` | The example's own look (page background, cards, sidebar, dashboard tiles), on Bootstrap's CSS variables. |
 | `people.php` | 250 sample people for the grid and the charts. |
 | `calendar.php`, `article.php`, `contact.php`, `ui.php`, `files.php`, `theme-builder.php` | Each component's endpoints, and the component its page shows. |
 
 ## Pages
+
+The menu groups the components by kind:
+
+- **Data**: Grid (server-side, actions and selection, editing, groups and totals), List view, Tree view, Tree list, Record view.
+- **Charts**: every chart type, chart options (themes, a funnel, zooming), stats and tiles, gauges and sparklines, diagram, org chart, map.
+- **Planning**: Calendar, Gantt chart, Timeline, Task board.
+- **Forms**: contact form, fields and validation, choices, select and tags, dates and times, layout and sections, wizard, repeater, key and value, one-time code, signature.
+- **Editors**: editor and uploads, rich text, Markdown, code, image editor.
+- **Documents**: File manager, PDF viewer, Media player, QR codes and barcodes.
+- **Layout**: accordion, card and splitter, tile layout, tabs, menus and toolbar, actions, carousel.
+- **Feedback**: a modal with a form, modal, notifications, badges, tooltips and progress.
+- **Theme builder**.
+
+Each page links to its documentation and names the file its code is in.
+
+The example's own pages have real endpoints:
 
 - **Dashboard** (`/`): `Stats` with a sparkline, the chart of people per city, the calendar's events, and a card for each page.
 - **Grid** (`/grid`): `/people.json` is the Grid endpoint. It accepts DataTables parameters and the simple format, for example `/people.json?page=2&per_page=5&sort=-name&search=paris`.

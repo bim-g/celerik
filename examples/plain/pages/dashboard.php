@@ -46,24 +46,33 @@ $agenda = $agenda === ''
     ? Html::tag('p', ['class' => 'text-body-secondary mb-0'], 'Nothing planned: add an event in the calendar.')
     : Html::tag('ul', ['class' => 'list-unstyled mb-0 example-agenda'], $agenda);
 
+// A card for each group of the menu (pages.php), with a link to each of its pages.
 $descriptions = [
-    '/grid' => 'Server-side paging, sorting, search and export.',
-    '/charts' => 'Bars, lines and doughnuts, drawn by Apache ECharts.',
-    '/calendar' => 'Create, move and resize events, saved by your endpoints.',
-    '/forms' => 'Validation, input masks and errors from the server.',
-    '/article' => 'A rich text editor and uploads checked by their content.',
-    '/files' => 'A file manager on a folder outside the web root.',
-    '/interface' => 'Tabs, a modal with a form, and notifications.',
-    '/theme-builder' => 'Your colors and fonts, previewed live and saved.',
+    'Data' => 'Records in tables, lists and trees.',
+    'Charts' => 'Numbers and structures, drawn.',
+    'Planning' => 'Time, and work moving forward.',
+    'Forms' => 'Every kind of field, and the forms around them.',
+    'Editors' => 'Rich content, written and uploaded.',
+    'Documents' => 'Files, PDFs, media and codes.',
+    'Layout' => 'How a page is arranged and moved through.',
+    'Feedback' => 'What the page tells you.',
 ];
 $tiles = '';
-foreach ($descriptions as $url => $description) {
-    [$title, $icon] = $pages[$url];
-    $tiles .= Html::tag('div', ['class' => 'col'], (string) Card::make('tile' . str_replace('/', '-', $url))
+foreach ($descriptions as $group => $description) {
+    $links = '';
+    foreach ($pages as $url => $entry) {
+        if ($entry['group'] === $group) {
+            $links .= Html::tag('li', [], Html::tag('a', ['href' => $url], Html::escape($entry['title'])));
+        }
+    }
+    $tiles .= Html::tag('div', ['class' => 'col'], (string) Card::make('tile-' . strtolower($group))
         ->addClass('h-100 example-tile')
-        ->title($title, 3)->link($url)
-        ->body(Html::raw(Html::tag('span', ['class' => 'example-tile-icon'], (string) Icon::make($icon))))
-        ->text($description));
+        ->title($group, 3)
+        ->body(Html::raw(
+            Html::tag('span', ['class' => 'example-tile-icon'], (string) Icon::make(GROUP_ICONS[$group]))
+            . Html::tag('p', ['class' => 'card-text'], Html::escape($description))
+            . Html::tag('ul', ['class' => 'example-tile-links list-unstyled mb-0'], $links),
+        )));
 }
 
 return [

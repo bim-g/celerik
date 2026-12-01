@@ -73,4 +73,5 @@ if ($message !== null) {
     $flash['success'][] = $message;
 }
 
-$notification = Notification::make('flash')->fromFlash($flash);
+// Its own id: the Notifications page shows the documentation's demo, named "flash".
+$notification = Notification::make('example-flash')->fromFlash($flash);

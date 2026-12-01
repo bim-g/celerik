@@ -42,6 +42,30 @@ if ($path === '/example.css') {
     exit;
 }
 
+// The documentation's demos (pages.php) show its sample pictures, media and PDF.
+if (preg_match('~^/(images/carousel|media|files)/[A-Za-z0-9._-]+$~', $path) === 1) {
+    $file = dirname(__DIR__, 2) . '/site/public' . $path;
+    if (is_file($file)) {
+        $types = [
+            'svg' => 'image/svg+xml', 'pdf' => 'application/pdf', 'wav' => 'audio/wav', 'vtt' => 'text/vtt',
+        ];
+        header('Content-Type: ' . ($types[pathinfo($file, PATHINFO_EXTENSION)] ?? 'application/octet-stream'));
+        header('X-Content-Type-Options: nosniff');
+        readfile($file);
+        exit;
+    }
+}
+
+// The demos' requests (an action, a cell edit, a new row, a card moved) are answered as on
+// the documentation site: an edit is accepted quietly, anything else with a message. Nothing
+// is saved; the example's own pages have real endpoints.
+if (str_starts_with($path, '/demo-api/')) {
+    $edit = isset($_POST['field']) || isset($_POST['column']) || isset($_POST['values']);
+    header('Content-Type: application/json');
+    echo $edit ? '{}' : json_encode(['message' => 'Done. This demo saves nothing.']);
+    exit;
+}
+
 $people = require __DIR__ . '/people.php';
 
 $grid = Grid::make('people')
@@ -92,19 +116,9 @@ require __DIR__ . '/ui.php';
 require __DIR__ . '/files.php';
 require __DIR__ . '/theme-builder.php';
 
-// The pages: path => [title, icon, file in pages/, the sidebar's group]. A form posted to
-// its own URL shows its page again, with the errors or the result.
-$pages = [
-    '/' => ['Dashboard', 'speedometer2', 'dashboard', null],
-    '/grid' => ['Grid', 'table', 'grid', 'Data'],
-    '/charts' => ['Charts', 'bar-chart-line', 'charts', 'Data'],
-    '/calendar' => ['Calendar', 'calendar3', 'calendar', 'Data'],
-    '/forms' => ['Contact form', 'ui-checks', 'forms', 'Forms'],
-    '/article' => ['Editor and uploads', 'pencil-square', 'article', 'Forms'],
-    '/files' => ['File manager', 'folder2-open', 'files', null],
-    '/interface' => ['Tabs and modals', 'window-stack', 'interface', null],
-    '/theme-builder' => ['Theme builder', 'palette', 'theme-builder', null],
-];
+// The pages, in the order of the menu (pages.php). A form posted to its own URL shows its
+// page again, with the errors or the result.
+$pages = require __DIR__ . '/pages.php';
 $current = match ($path) {
     '/contact' => '/forms',
     '/newsletter' => '/interface',
