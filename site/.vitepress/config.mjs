@@ -111,7 +111,6 @@ export default defineConfig({
         { text: 'Overview', link: '/components/' },
         {
           text: 'Data',
-          collapsed: false,
           items: [
             { text: 'Grid', link: '/components/grid' },
             { text: 'List view', link: '/components/listview' },
@@ -122,7 +121,6 @@ export default defineConfig({
         },
         {
           text: 'Charts',
-          collapsed: false,
           items: [
             { text: 'Chart', link: '/components/chart' },
             { text: 'Stats and dashboards', link: '/components/stats' },
@@ -134,7 +132,6 @@ export default defineConfig({
         },
         {
           text: 'Planning',
-          collapsed: false,
           items: [
             { text: 'Scheduler', link: '/components/scheduler' },
             { text: 'Gantt chart', link: '/components/gantt' },
@@ -144,7 +141,6 @@ export default defineConfig({
         },
         {
           text: 'Forms',
-          collapsed: false,
           items: [
             { text: 'Form and fields', link: '/components/form' },
             { text: 'File upload', link: '/components/upload' },
@@ -152,7 +148,6 @@ export default defineConfig({
         },
         {
           text: 'Editors',
-          collapsed: false,
           items: [
             { text: 'Rich text editor', link: '/components/editor' },
             { text: 'Markdown', link: '/components/form#markdown' },
@@ -162,7 +157,6 @@ export default defineConfig({
         },
         {
           text: 'Documents',
-          collapsed: false,
           items: [
             { text: 'File manager', link: '/components/file-manager' },
             { text: 'PDF viewer', link: '/components/pdfviewer' },
@@ -172,7 +166,6 @@ export default defineConfig({
         },
         {
           text: 'Layout',
-          collapsed: false,
           items: [
             { text: 'Admin layout', link: '/components/admin-layout' },
             { text: 'Accordion, card, splitter', link: '/components/containers' },
@@ -185,7 +178,6 @@ export default defineConfig({
         },
         {
           text: 'Feedback',
-          collapsed: false,
           items: [
             { text: 'Modal', link: '/components/modal' },
             { text: 'Notification', link: '/components/notification' },
@@ -194,7 +186,6 @@ export default defineConfig({
         },
         {
           text: 'Theming',
-          collapsed: false,
           items: [
             { text: 'Theme builder', link: '/components/theme-builder' },
           ],
