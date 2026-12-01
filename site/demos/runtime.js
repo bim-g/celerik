@@ -2,7 +2,26 @@
 // before the page renders: ?mode=dark sets Bootstrap's dark mode.
 (function () {
   var params = new URLSearchParams(window.location.search);
-  document.documentElement.setAttribute('data-bs-theme', params.get('mode') === 'dark' ? 'dark' : 'light');
+  var mode = params.get('mode') === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-bs-theme', mode);
+
+  // The example app (site/public/example/): its links to other pages keep the mode, and its
+  // light and dark switch shows the current one.
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('a[href$=".html"]').forEach(function (link) {
+      if (!/^[a-z]+:/i.test(link.getAttribute('href'))) {
+        link.setAttribute('href', link.getAttribute('href') + '?mode=' + mode);
+      }
+    });
+    document.querySelectorAll('[data-example-mode]').forEach(function (link) {
+      var current = link.getAttribute('data-example-mode') === mode;
+      link.classList.toggle('btn-secondary', current);
+      link.classList.toggle('btn-outline-secondary', !current);
+      if (current) {
+        link.setAttribute('aria-current', 'true');
+      }
+    });
+  });
 }());
 
 // Demos run without a server: requests to demo-api/ (Action::request() in the demos) are

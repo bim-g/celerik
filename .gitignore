@@ -10,6 +10,7 @@
 /site/.vitepress/cache/
 /site/.generated/
 /site/public/demos/
+/site/public/example/
 /site/public/demo-assets/
 /site/reference/
 /tests/js/fixtures/*.html

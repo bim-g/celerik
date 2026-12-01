@@ -41,6 +41,7 @@ Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types
 
 ### Development
 
+- The documentation has an example app: every demo in the plain PHP example's admin layout, with its grouped menu, light and dark mode, and an overview (`/example/`). A demo's "Open it in the example app" link opens it there, instead of the demo alone. The pages are static, written by `site/demos/build.php` from the same demos.
 - The File Manager has a live demo in the documentation: elFinder's connector is answered in the browser, from a sample folder.
 - The documentation's components are grouped by kind, as in the plain PHP example's menu: Data, Charts, Planning, Forms, Editors, Documents, Layout, Feedback and Theming. The sidebar has a group for each, with Markdown, Code and the Image editor opening the section that documents them, and the Overview lists each group's components with its demos.
 - The Modal and Notification demos show each kind with its own button: a form, a confirmation, long content and a full-screen dialog; a success, an information, a warning and an error, shown with `Caelrik.notify()` when the button is pressed instead of all at once when the page opens.
