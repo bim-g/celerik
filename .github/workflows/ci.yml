@@ -49,9 +49,16 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  docs:
+  # The documentation site's tests, split over three runners that run at the same time
+  # (Playwright's --shard): each builds the site and runs a third of the tests.
+  docs-shard:
+    name: docs (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       # The runner's preinstalled Google Chrome: no browser download, which can hang.
       PLAYWRIGHT_CHANNEL: chrome
@@ -69,17 +76,31 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: npm run docs:build
-      - run: npm run test:site
+      - run: npm run test:site -- --shard=${{ matrix.shard }}/3
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: site-test-results
+          name: site-test-results-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 
-  a11y:
+  # One check named "docs", as before the split: it passes when every part passes.
+  docs:
+    if: always()
+    needs: docs-shard
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.docs-shard.result }}" = success
+
+  # The browser tests (accessibility, keyboard, components), split over two runners.
+  a11y-shard:
+    name: a11y (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       # The runner's preinstalled Google Chrome: no browser download, which can hang.
       PLAYWRIGHT_CHANNEL: chrome
@@ -96,10 +117,18 @@ jobs:
       - run: composer install --no-interaction --no-progress
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: npm run test:a11y
+      - run: npm run test:a11y -- --shard=${{ matrix.shard }}/2
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
+
+  # One check named "a11y", as before the split: it passes when every part passes.
+  a11y:
+    if: always()
+    needs: a11y-shard
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.a11y-shard.result }}" = success
