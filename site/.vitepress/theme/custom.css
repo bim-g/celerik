@@ -143,3 +143,45 @@
 .caelrik-demo {
   border-radius: var(--caelrik-docs-radius);
 }
+
+/* On wide screens, a dotted grid fills the page around the content, and the article sits on
+   a solid panel, so its text and demos keep a plain background. The sidebar and the top bar
+   keep their own solid color. */
+:root {
+  --caelrik-docs-dot: rgb(60 60 67 / 18%);
+}
+
+.dark {
+  --caelrik-docs-dot: rgb(235 235 245 / 12%);
+}
+
+@media (min-width: 960px) {
+  body {
+    background-color: var(--vp-c-bg);
+    background-image: radial-gradient(var(--caelrik-docs-dot) 1px, transparent 1.5px);
+    background-size: 20px 20px;
+    background-attachment: fixed;
+  }
+
+  :root .VPDoc .container > .content {
+    margin-bottom: 48px;
+    padding-top: 40px;
+    border: 1px solid var(--vp-c-divider);
+    border-radius: 12px;
+    background-color: var(--vp-c-bg);
+  }
+
+  /* "On this page": a smaller panel of its own. */
+  :root .VPDoc .VPDocAsideOutline.has-outline {
+    padding: 16px;
+    border: 1px solid var(--vp-c-divider);
+    border-radius: 12px;
+    background-color: var(--vp-c-bg);
+  }
+
+  /* The outline's fade at the bottom matched the old plain page: over the dots it would be
+     a solid strip. */
+  :root .VPDoc .aside-curtain {
+    display: none;
+  }
+}
