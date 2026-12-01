@@ -75,10 +75,8 @@ return [
         'lead' => 'Key figures with their trend and sparkline, and a dashboard of tiles you can move and resize.',
     ],
     '/gauges' => [
-        'title' => 'Gauges, sparklines', 'icon' => 'speedometer', 'group' => 'Charts', 'demos' => ['gauge'],
+        'title' => 'Gauges, sparklines', 'icon' => 'speedometer', 'group' => 'Charts', 'page' => 'gauges',
         'docs' => 'gauge',
-        'lead' => 'Arcs, bars and rings for a value in a range, and small charts beside a number. Drawn in PHP, '
-            . 'as SVG.',
     ],
     '/diagram' => [
         'title' => 'Diagram', 'icon' => 'bezier2', 'group' => 'Charts', 'demos' => ['diagram'], 'docs' => 'diagram',

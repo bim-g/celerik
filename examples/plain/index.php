@@ -42,8 +42,8 @@ if ($path === '/example.css') {
     exit;
 }
 
-// The documentation's demos (pages.php) show its sample pictures, media and PDF.
-if (preg_match('~^/(images/carousel|media|files)/[A-Za-z0-9._-]+$~', $path) === 1) {
+// Caelrik's logo, and the documentation's sample pictures, media and PDF its demos show (pages.php).
+if ($path === '/logo.svg' || preg_match('~^/(images/carousel|media|files)/[A-Za-z0-9._-]+$~', $path) === 1) {
     $file = dirname(__DIR__, 2) . '/site/public' . $path;
     if (is_file($file)) {
         $types = [

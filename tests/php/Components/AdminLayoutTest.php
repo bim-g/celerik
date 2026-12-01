@@ -125,6 +125,16 @@ final class AdminLayoutTest extends TestCase
         self::assertStringContainsString('Text &lt;b&gt;</main>', $html);
     }
 
+    public function testTheBrandCanHaveALogo(): void
+    {
+        $html = AdminLayout::make('app')->brand('Acme', '/', logo: '/logo.svg')->render();
+
+        self::assertStringContainsString(
+            '<a class="navbar-brand" href="/"><img class="caelrik-appbar-logo" src="/logo.svg" alt="">Acme</a>',
+            $html,
+        );
+    }
+
     public function testRejectsBadConfiguration(): void
     {
         try {

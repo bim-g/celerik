@@ -14,6 +14,7 @@ Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types
 - **Chart**: through `options()`, heatmaps, treemaps, sunbursts, funnels, sankeys, candlesticks, box plots and gauges, with zooming (`dataZoom`), color scales (`visualMap`), a toolbox (save as image…), calendars and mark lines, points and areas. They are in a second chunk, loaded only by the charts that use them.
 - **Chart**: `renderer('canvas')` for charts with many thousands of points; SVG is the default.
 - **Icons**: components take [Bootstrap Icons](https://icons.getbootstrap.com) (MIT) by name, written inline as SVG: no font or stylesheet to load, the text's color and size, a strict CSP. `Action::icon($icon, $position)` and `iconOnly()` (in toolbars, menus and Grid and ListView rows too), `MenuButton::icon()`, an `icon:` argument on menu, context menu, user menu, navigation, breadcrumb and tab items, `Badge::icon()` and `Stat::icon()`. `Icon::make('check-circle-fill', 'Paid')` writes one anywhere; `Icon::register()` adds another icon set by prefix (`fa:pen`). New Composer dependency: `twbs/bootstrap-icons`.
+- **AdminLayout**: `brand($name, $url, logo: '/logo.svg')` shows the application's logo before its name in the app bar, 2rem high (`.caelrik-appbar-logo`).
 
 ### Changed
 

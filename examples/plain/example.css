@@ -1,6 +1,6 @@
 /*
  * The example's look, around Caelrik's AdminLayout: a tinted page with white cards, a
- * sidebar with icons, and a brand. Only Bootstrap's CSS variables are used, so it follows
+ * sidebar with icons, and Caelrik's logo. Only Bootstrap's CSS variables are used, so it follows
  * the light and dark mode and a theme saved with the theme builder.
  */
 
@@ -24,27 +24,14 @@ body {
   background-color: var(--example-page-bg);
 }
 
-/* The app bar: the brand with its mark, above the content when the page scrolls. */
+/* The app bar: Caelrik's logo and name, above the content when the page scrolls. */
 .caelrik-appbar {
   min-height: 3.5rem;
 }
 
 .caelrik-appbar .navbar-brand {
-  display: inline-flex;
-  gap: 0.625rem;
-  align-items: center;
   font-weight: 700;
   letter-spacing: -0.01em;
-}
-
-.caelrik-appbar .navbar-brand::before {
-  content: "";
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 0.5rem;
-  background:
-    linear-gradient(135deg, transparent 50%, rgb(255 255 255 / 25%) 50%),
-    var(--bs-primary);
 }
 
 /* The sidebar: a column of its own color, its icons in the secondary color. */

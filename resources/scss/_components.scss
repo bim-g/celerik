@@ -472,6 +472,18 @@
   border: 1px solid var(--bs-border-color);
 }
 
+.caelrik-appbar .navbar-brand {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.caelrik-appbar-logo {
+  flex: none;
+  width: auto;
+  height: 2rem;
+}
+
 .caelrik-admin-body {
   display: flex;
   flex: 1 1 auto;

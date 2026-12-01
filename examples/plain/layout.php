@@ -20,6 +20,7 @@ use Caelrik\Ui\Components\Navigation;
 use Caelrik\Ui\Components\UserMenu;
 use Caelrik\Ui\Support\Html;
 use Caelrik\Ui\Support\Icon;
+use Caelrik\Ui\Support\RawHtml;
 
 /** @var array<string, array{title: string, icon: string, group: ?string, page?: string, demos?: list<string>, lead?: string, docs?: string}> $pages */
 /** @var string|null $current */
@@ -77,7 +78,13 @@ if ($current === null) {
     $pageCards = '';
     foreach ($pageEntry['demos'] ?? [] as $pageDemo) {
         $pageResult = require dirname(__DIR__, 2) . '/site/demos/' . $pageDemo . '.php';
-        foreach (is_array($pageResult) ? $pageResult : [$pageResult] as $pageIndex => $pageComponent) {
+        $pageResult = is_array($pageResult) ? $pageResult : [$pageResult];
+        // A demo that lays its components out with HTML of its own (a row opened in one item,
+        // closed in another) is one piece: it goes in one card.
+        if (array_filter($pageResult, static fn (mixed $item): bool => $item instanceof RawHtml) !== []) {
+            $pageResult = [Html::raw(implode('', array_map(Html::content(...), $pageResult)))];
+        }
+        foreach ($pageResult as $pageIndex => $pageComponent) {
             $pageCards .= Card::make('example-' . $pageDemo . '-' . $pageIndex)->addClass('mb-4')->body($pageComponent);
         }
     }
@@ -136,7 +143,7 @@ $userMenu = $userMenu->divider()
     ->link('Source on GitHub', 'https://github.com/kivudesign/caelrik', icon: 'github');
 
 $layout = AdminLayout::make('example')
-    ->brand('Caelrik UI', '/')
+    ->brand('Caelrik UI', '/', logo: '/logo.svg')
     ->navigation($navigation)
     ->appBar($modeSwitch)
     ->userMenu($userMenu)
@@ -151,6 +158,7 @@ $layout = AdminLayout::make('example')
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= Html::escape($pageTitle) ?> — Caelrik UI example</title>
+    <link rel="icon" href="/logo.svg" type="image/svg+xml">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <script src="https://cdn.jsdelivr.net/npm/jquery@4.0.0/dist/jquery.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
