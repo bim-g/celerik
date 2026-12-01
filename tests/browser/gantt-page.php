@@ -42,6 +42,13 @@ $mode = ($_GET['mode'] ?? '') === 'dark' ? 'dark' : 'light';
         ->task('r1', 'Phase 8', '2026-11-16', '2027-02-26', progress: 10)
         ->task('r2', 'Phase 9', '2027-03-01', '2027-06-30', depends: ['r1'], color: 'info')
         ->milestone('v1', 'Version 1.0', '2027-07-01', depends: ['r2']) ?>
+
+    <?= Gantt::make('plan')->label('Release plan')->today('2026-11-20')
+        ->task('design', 'Design', '2026-11-02', '2026-11-13', progress: 50)
+        ->task('build', 'Build', '2026-11-16', '2026-11-27', depends: ['design'], color: 'success')
+        ->task('qa', 'Testing', '2026-12-07', '2026-12-11', depends: ['build'], color: 'warning')
+        ->milestone('release', 'Release', '2026-12-14', depends: ['qa'], color: 'danger')
+        ->updateUrl('/gantt/tasks/{id}')->csrf('test-token') ?>
 </main>
 </body>
 </html>

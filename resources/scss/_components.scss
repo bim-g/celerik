@@ -2162,11 +2162,90 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   fill: var(--bs-secondary-color);
 }
 
+// Changing tasks (Gantt::updateUrl()): a bar is grabbed, its ends and the triangle under it
+// are handles (the ends invisible, a resize cursor); the Change form opens in a popover.
+.caelrik-gantt-help {
+  margin: -0.25rem 0 0.5rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}
+
+.caelrik-gantt-editable {
+  .caelrik-gantt-bar,
+  .caelrik-gantt-done,
+  .caelrik-gantt-milestone {
+    cursor: grab;
+  }
+
+  .caelrik-gantt-row {
+    // A finger drags the bar instead of scrolling the timeline.
+    touch-action: pan-y;
+  }
+
+  &.is-dragging {
+    cursor: grabbing;
+    user-select: none;
+
+    .caelrik-gantt-bar,
+    .caelrik-gantt-done,
+    .caelrik-gantt-milestone {
+      cursor: grabbing;
+    }
+  }
+}
+
+.caelrik-gantt-handle {
+  cursor: ew-resize;
+  fill: transparent;
+}
+
+.caelrik-gantt-progress-handle {
+  cursor: ew-resize;
+  fill: var(--bs-secondary-color);
+}
+
+.caelrik-gantt-table .caelrik-gantt-actions {
+  padding-inline: 0.5rem;
+  text-align: center;
+}
+
+.caelrik-gantt-change {
+  --bs-btn-padding-y: 0.125rem;
+  --bs-btn-padding-x: 0.375rem;
+}
+
+// The browser's popover: in the middle of the window, above everything. It is in the
+// Change cell: it does not take the cell's centered, unwrapped text.
+.caelrik-gantt-form {
+  width: min(18rem, calc(100vw - 2rem));
+  text-align: start;
+  white-space: normal;
+  padding: 1rem;
+  border: var(--bs-border-width) solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-lg);
+  background-color: var(--bs-body-bg);
+  box-shadow: var(--bs-box-shadow);
+  color: var(--bs-body-color);
+
+  &::backdrop {
+    background-color: rgb(0 0 0 / 20%);
+  }
+}
+
+.caelrik-gantt-form-title {
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+
 @media (forced-colors: active) {
   .caelrik-gantt-row,
   .caelrik-gantt-scale,
   .caelrik-gantt-arrows {
     forced-color-adjust: none;
+  }
+
+  .caelrik-gantt-progress-handle {
+    fill: CanvasText;
   }
 
   .caelrik-gantt-scale text {

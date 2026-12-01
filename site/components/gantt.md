@@ -1,6 +1,6 @@
 # Gantt chart
 
-Tasks on a timeline, with their progress, milestones and what each task waits for.
+Tasks on a timeline, with their progress, milestones and what each task waits for. With an endpoint, tasks change: drag a bar to move its task, its ends to change its dates, the triangle under it to change its progress, or use the task's Change button.
 
 <Demo name="gantt" :min-height="620" />
 
@@ -24,7 +24,53 @@ Gantt::make('launch')
 - **`scale()`**: `day` (28 px a day, weekends shaded), `week` (the default, from Monday) or `month`. The timeline starts and ends on whole days, weeks or months.
 - **`today($date)`**: the day of the red "today" line; the current day by default, `null` to hide it.
 - **`dateFormat()`**: how the start and end are written ("M j, Y" by default).
-- **`labels()`** translates the column headers and "Milestone" (`task`, `start`, `end`, `progress`, `depends`, `timeline`, `milestone`).
+- **`labels()`** translates the column headers and "Milestone" (`task`, `start`, `end`, `progress`, `depends`, `timeline`, `milestone`), and the texts of changing tasks (below).
+
+## Changing tasks
+
+```php
+$gantt = Gantt::make('launch')
+    ->label('Product launch')
+    ->task('design', 'Design', '2026-11-02', '2026-11-13', progress: 100)
+    ->task('build', 'Build', '2026-11-16', '2026-12-11', progress: 40, depends: ['design'])
+    ->updateUrl('/tasks/{id}')                          // PATCH by default; POST or PUT
+    ->csrf($token);
+```
+
+With `updateUrl()`, each task can be changed:
+
+- **By dragging**: the bar moves its task (by whole days, its length kept), its left and right ends change its first and last day, and the triangle under the bar changes its progress. A milestone's diamond moves it. Escape cancels a drag.
+- **With the Change button** of its row: a small form with its start, end and progress (a milestone has one date). It does the same from the keyboard, and with one click or tap instead of a drag. It opens in the browser's own popover, so it is never cut by the table and works without JavaScript.
+
+The row's dates, its progress, its bar and the arrows follow at once. The change is sent to `updateUrl()` ({id} is the task's id) as a form-encoded POST: `start` and `end` (`Y-m-d`, both days included; only `start` for a milestone), `progress` (0 to 100, when the task has one), `_method` and the CSRF token, in the form and in the `X-CSRF-TOKEN` header. Read it with `taskChange()`:
+
+```php
+use Caelrik\Ui\Data\InvalidTaskChange;
+
+// PATCH /tasks/{id}
+try {
+    $change = $gantt->taskChange($_POST);      // start, end (DateTimeImmutable), progress (?int)
+    if ($change->start < $designEnd) {
+        throw new InvalidTaskChange('Build cannot start before the design is done.');
+    }
+    $tasks->update($id, $change->start, $change->end, $change->progress);
+} catch (InvalidTaskChange $refusal) {
+    http_response_code(422);
+    header('Content-Type: application/json');
+    echo json_encode($refusal->toArray());     // {"message": "..."}
+    exit;
+}
+// Without JavaScript the form was sent as a page: go back to the chart.
+if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'XMLHttpRequest') {
+    header('Location: /plan', true, 303);
+}
+```
+
+`taskChange()` refuses (`InvalidTaskChange`) a date that is not `Y-m-d`, an end before the start and a progress that is not 0 to 100. Your own rules throw it too. A refused change, or a failed request, puts the task back as it was, and the message is read. Each change fires `caelrik:taskchange` on the chart, with `{id, start, end, progress, ok}`.
+
+- **Dates written by the browser** after a change follow `dateFormat()` with these letters: `d j D l N w S F M m n Y y` (others are written as they are).
+- **The range** of the timeline is the tasks' days when the page is drawn: a bar is dragged within it. A date typed outside it is saved, and drawn once the page is loaded again.
+- **Texts** (`labels()`): `actions` (the column), `change` ("Change {task}"), `date` (a milestone's field), `save`, `help` (the sentence under the label), `changed`, `changedDates`, `changedMilestone` (what is read after a change), `failed` and `invalid`.
 
 ## Accessibility
 
@@ -33,3 +79,4 @@ Gantt::make('launch')
 - **The timeline scrolls sideways** in a named region reached with Tab and scrolled with the arrow keys. The task names stay in view, and the first scroll brings today's line into view.
 - **Bars** are a light fill with a border in their color (3:1), the done part filled. The arrows between tasks need JavaScript, and are decorative: the "Depends on" column says the same.
 - **No inline styles**: each row's bar is an SVG sized by attributes, so it lines up with its row and works under a strict Content Security Policy. In forced-colors mode it uses system colors.
+- **Changing tasks without dragging** (WCAG 2.5.7): every drag has the Change button of its row, a real button named "Change {task}", whose form has labelled fields. Focus goes back to the button after Save. The result of each change, and the reason of a refusal, are read in a status region. A sentence under the label says what can be dragged.

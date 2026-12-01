@@ -1,5 +1,188 @@
-import { arrowPath, initGantt } from '../../resources/js/gantt.js';
+import {
+  arrowPath, formatDate, fromDay, initGantt, moveTask, toDay,
+} from '../../resources/js/gantt.js';
+import { readOptions } from '../../resources/js/core.js';
 import { loadFixture } from './helpers.js';
+
+const flush = async () => {
+  for (let i = 0; i < 3; i += 1) {
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+  }
+};
+const reply = (status, body = {}) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  headers: { get: () => 'application/json' },
+  json: async () => body,
+});
+
+describe('gantt dates', () => {
+  test('days count from 1970 in UTC, both ways', () => {
+    expect(toDay('1970-01-02')).toBe(1);
+    expect(fromDay(toDay('2026-03-29'))).toBe('2026-03-29');
+    expect(toDay('2026-11-03') - toDay('2026-11-02')).toBe(1);
+  });
+
+  test('dates are written as PHP date() writes them', () => {
+    expect(formatDate('2026-11-02', 'M j, Y')).toBe('Nov 2, 2026');
+    expect(formatDate('2026-11-02', 'D j')).toBe('Mon 2');
+    expect(formatDate('2026-11-21', 'l jS F y')).toBe('Saturday 21st November 26');
+    expect(formatDate('2026-11-12', 'jS')).toBe('12th');
+    expect(formatDate('2026-01-05', 'd/m/Y N w n')).toBe('05/01/2026 1 1 1');
+    expect(formatDate('2026-11-02', '\\Y\\e\\a\\r: Y')).toBe('Year: 2026');
+  });
+
+  test('a moved task keeps its length; an end never passes the other; all stay in the chart', () => {
+    const task = { start: 5, end: 9 };
+    expect(moveTask('move', task, 3, 30)).toEqual({ start: 8, end: 12 });
+    expect(moveTask('move', task, -10, 30)).toEqual({ start: 0, end: 4 });
+    expect(moveTask('move', task, 40, 30)).toEqual({ start: 25, end: 29 });
+    expect(moveTask('start', task, -2, 30)).toEqual({ start: 3, end: 9 });
+    expect(moveTask('start', task, 8, 30)).toEqual({ start: 9, end: 9 });
+    expect(moveTask('end', task, -8, 30)).toEqual({ start: 5, end: 5 });
+    expect(moveTask('end', task, 50, 30)).toEqual({ start: 5, end: 29 });
+  });
+});
+
+describe('gantt changes', () => {
+  let element;
+  let fetch;
+  let api;
+
+  const row = (id) => element.querySelector(`tbody tr[data-task="${id}"]`);
+  const cells = (id) => [...row(id).querySelectorAll('td')].slice(0, 3).map((cell) => cell.textContent);
+  const shape = (id, selector) => row(id).querySelector(selector);
+  const said = async () => {
+    await new Promise((resolve) => { setTimeout(resolve, 60); });
+    return element.querySelector('[data-caelrik-gantt-status]').textContent;
+  };
+  // jsdom draws nothing: each row's SVG is as wide on screen as its width attribute.
+  const pointer = (type, target, clientX) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, button: 0 });
+    target.dispatchEvent(event);
+  };
+  const dragBy = (target, dx) => {
+    pointer('pointerdown', target, 100);
+    pointer('pointermove', document, 100 + dx);
+    pointer('pointerup', document, 100 + dx);
+  };
+
+  beforeEach(() => {
+    element = loadFixture('gantt-edit');
+    element.querySelectorAll('.caelrik-gantt-row').forEach((svg) => {
+      svg.getBoundingClientRect = () => ({
+        left: 0, right: Number(svg.getAttribute('width')), width: Number(svg.getAttribute('width')), top: 0, height: 28,
+      });
+    });
+    fetch = jest.fn(async () => reply(200));
+    api = initGantt(element, readOptions(element), { fetch });
+  });
+
+  afterEach(() => api.destroy());
+
+  test('dragging a bar moves its task by whole days, and sends the change', async () => {
+    dragBy(shape('design', '.caelrik-gantt-bar'), 33);
+    expect(cells('design')).toEqual(['Nov 5, 2026', 'Nov 16, 2026', '50%']);
+    expect(shape('design', '.caelrik-gantt-bar').getAttribute('x')).toBe('31');
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, request] = fetch.mock.calls[0];
+    expect(url).toMatch(/\/tasks\/design$/);
+    expect(request.method).toBe('POST');
+    expect(request.headers['X-CSRF-TOKEN']).toBe('token-1');
+    expect(Object.fromEntries(request.body)).toEqual({
+      start: '2026-11-05', end: '2026-11-16', progress: '50', _method: 'PATCH', _token: 'token-1',
+    });
+    expect(await said()).toBe('Design: Nov 5, 2026 to Nov 16, 2026, 50% done.');
+    expect(row('design').querySelector('form').elements.start.value).toBe('2026-11-05');
+
+    // The done part is drawn over the bar: it is dragged as the bar.
+    await flush();
+    dragBy(shape('design', '.caelrik-gantt-done'), 10);
+    expect(cells('design')[0]).toBe('Nov 6, 2026');
+  });
+
+  test('its ends change one date; the triangle changes the progress; a task without one gets one', async () => {
+    dragBy(shape('build', '[data-edge="end"]'), 20);
+    expect(cells('build')).toEqual(['Nov 16, 2026', 'Nov 29, 2026', '']);
+    // A task being saved is not dragged again.
+    expect(row('build').getAttribute('aria-busy')).toBe('true');
+    await flush();
+    dragBy(shape('build', '[data-edge="start"]'), -10);
+    expect(cells('build')).toEqual(['Nov 15, 2026', 'Nov 29, 2026', '']);
+    await flush();
+    expect(await said()).toBe('Build <api>: Nov 15, 2026 to Nov 29, 2026.');
+
+    // Design: days 0 to 11, so its bar runs from x 1 to 119; 60 is half of it.
+    const triangle = shape('design', '[data-edge="progress"]');
+    pointer('pointerdown', triangle, 60);
+    pointer('pointermove', document, 31);
+    pointer('pointerup', document, 31);
+    expect(cells('design')[2]).toBe('25%');
+    expect(Number(shape('design', '.caelrik-gantt-done').getAttribute('width'))).toBeCloseTo(29.5, 1);
+    await flush();
+    expect(Object.fromEntries(fetch.mock.calls.at(-1)[1].body).progress).toBe('25');
+  });
+
+  test('a milestone moves; Escape cancels a drag; a click without a move sends nothing', async () => {
+    const diamond = shape('release', '.caelrik-gantt-milestone');
+    dragBy(diamond, -40);
+    expect(cells('release').slice(0, 2)).toEqual(['Nov 26, 2026', 'Nov 26, 2026']);
+    await flush();
+    expect(Object.fromEntries(fetch.mock.calls[0][1].body)).toEqual({
+      start: '2026-11-26', _method: 'PATCH', _token: 'token-1',
+    });
+    expect(await said()).toBe('Release: Nov 26, 2026.');
+
+    const bar = shape('design', '.caelrik-gantt-bar');
+    pointer('pointerdown', bar, 100);
+    pointer('pointermove', document, 150);
+    expect(cells('design')[0]).toBe('Nov 2, 2026');
+    expect(bar.getAttribute('x')).toBe('51');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    pointer('pointerup', document, 150);
+    expect(bar.getAttribute('x')).toBe('1');
+    dragBy(bar, 2);
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('a refused change puts the task back, and says why', async () => {
+    fetch.mockResolvedValueOnce(reply(422, { message: 'Design cannot start before research ends.' }));
+    const changes = [];
+    element.addEventListener('caelrik:taskchange', (event) => changes.push(event.detail));
+    dragBy(shape('design', '.caelrik-gantt-bar'), 10);
+    expect(cells('design')[0]).toBe('Nov 3, 2026');
+    await flush();
+    expect(cells('design')).toEqual(['Nov 2, 2026', 'Nov 13, 2026', '50%']);
+    expect(shape('design', '.caelrik-gantt-bar').getAttribute('x')).toBe('1');
+    expect(await said()).toBe('Design cannot start before research ends. Design could not be changed. It is back as it was.');
+    expect(changes).toEqual([{ id: 'design', start: '2026-11-02', end: '2026-11-13', progress: 50, ok: false }]);
+
+    fetch.mockRejectedValueOnce(new Error('offline'));
+    dragBy(shape('build', '.caelrik-gantt-bar'), 10);
+    await flush();
+    expect(cells('build')[0]).toBe('Nov 16, 2026');
+    expect(row('build').hasAttribute('aria-busy')).toBe(false);
+  });
+
+  test('the Change form sends the same change without dragging, and checks it first', async () => {
+    const form = row('design').querySelector('form');
+    form.elements.start.value = '2026-11-09';
+    form.elements.end.value = '2026-11-20';
+    form.elements.progress.value = '75';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(cells('design')).toEqual(['Nov 9, 2026', 'Nov 20, 2026', '75%']);
+    expect(document.activeElement).toBe(row('design').querySelector('.caelrik-gantt-change'));
+    await flush();
+    expect(Object.fromEntries(fetch.mock.calls[0][1].body)).toMatchObject({ start: '2026-11-09', end: '2026-11-20', progress: '75' });
+
+    form.elements.end.value = '2026-11-01';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(await said()).toMatch(/^Enter a start and an end date/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('gantt arrows', () => {
   test('a path goes right, then down, then right into the next bar', () => {
