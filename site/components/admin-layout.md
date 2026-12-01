@@ -25,7 +25,7 @@ echo AdminLayout::make('app')
 
 | Method | Use |
 |---|---|
-| `brand($name, $url = null)` | The application's name, a link home. |
+| `brand($name, $url = null, $logo = null)` | The application's name, a link home, after its logo (an image URL, shown 2rem high). |
 | `navigation(Navigation)`, `userMenu(UserMenu)`, `breadcrumb(Breadcrumb)` | The parts below. |
 | `title($title)` | The page's `h1`, under the breadcrumb. |
 | `appBar(...$items)` | More in the app bar, before the user menu: components or `Html::raw()`. |

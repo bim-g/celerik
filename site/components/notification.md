@@ -2,7 +2,9 @@
 
 Toasts on [Notyf 3](https://github.com/caroso1222/notyf), from flash messages or from JavaScript.
 
-<Demo name="notification" :min-height="240" />
+Each button shows a kind of notification with `Caelrik.notify()`, as after an AJAX request. A success, an information or a warning closes after five seconds; an error stays until it is dismissed.
+
+<Demo name="notification" :min-height="320" />
 
 <<< @/demos/notification.php
 

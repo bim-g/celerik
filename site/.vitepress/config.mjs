@@ -104,43 +104,89 @@ export default defineConfig({
           ],
         },
       ],
+      // Grouped by kind, in the order of the plain PHP example's menu (examples/plain/pages.php).
+      // Markdown, code and the image editor are fields: their links open the section that
+      // documents them.
       '/components/': [
+        { text: 'Overview', link: '/components/' },
         {
-          text: 'Components',
+          text: 'Data',
           items: [
-            { text: 'Overview', link: '/components/' },
             { text: 'Grid', link: '/components/grid' },
             { text: 'List view', link: '/components/listview' },
             { text: 'Tree view', link: '/components/treeview' },
             { text: 'Tree list', link: '/components/treelist' },
-            { text: 'Task board', link: '/components/taskboard' },
-            { text: 'Actions', link: '/components/actions' },
-            { text: 'Chart', link: '/components/chart' },
-            { text: 'Form', link: '/components/form' },
-            { text: 'Rich text editor', link: '/components/editor' },
-            { text: 'File upload', link: '/components/upload' },
-            { text: 'Scheduler', link: '/components/scheduler' },
-            { text: 'Admin layout', link: '/components/admin-layout' },
-            { text: 'Menus and toolbar', link: '/components/menus' },
-            { text: 'Accordion, card, splitter', link: '/components/containers' },
-            { text: 'Tile layout', link: '/components/tilelayout' },
             { text: 'Record view', link: '/components/recordview' },
+          ],
+        },
+        {
+          text: 'Charts',
+          items: [
+            { text: 'Chart', link: '/components/chart' },
             { text: 'Stats and dashboards', link: '/components/stats' },
-            { text: 'Badges, chips, tooltips, progress', link: '/components/display' },
-            { text: 'Timeline', link: '/components/timeline' },
-            { text: 'Carousel', link: '/components/carousel' },
             { text: 'Gauges and sparklines', link: '/components/gauge' },
-            { text: 'Gantt chart', link: '/components/gantt' },
-            { text: 'Map', link: '/components/map' },
-            { text: 'Org chart', link: '/components/orgchart' },
             { text: 'Diagram', link: '/components/diagram' },
-            { text: 'QR code and barcode', link: '/components/qrcode' },
+            { text: 'Org chart', link: '/components/orgchart' },
+            { text: 'Map', link: '/components/map' },
+          ],
+        },
+        {
+          text: 'Planning',
+          items: [
+            { text: 'Scheduler', link: '/components/scheduler' },
+            { text: 'Gantt chart', link: '/components/gantt' },
+            { text: 'Timeline', link: '/components/timeline' },
+            { text: 'Task board', link: '/components/taskboard' },
+          ],
+        },
+        {
+          text: 'Forms',
+          items: [
+            { text: 'Form and fields', link: '/components/form' },
+            { text: 'File upload', link: '/components/upload' },
+          ],
+        },
+        {
+          text: 'Editors',
+          items: [
+            { text: 'Rich text editor', link: '/components/editor' },
+            { text: 'Markdown', link: '/components/form#markdown' },
+            { text: 'Code', link: '/components/form#code' },
+            { text: 'Image editor', link: '/components/upload#editing-a-picture' },
+          ],
+        },
+        {
+          text: 'Documents',
+          items: [
+            { text: 'File manager', link: '/components/file-manager' },
             { text: 'PDF viewer', link: '/components/pdfviewer' },
             { text: 'Media player', link: '/components/mediaplayer' },
-            { text: 'Modal', link: '/components/modal' },
+            { text: 'QR code and barcode', link: '/components/qrcode' },
+          ],
+        },
+        {
+          text: 'Layout',
+          items: [
+            { text: 'Admin layout', link: '/components/admin-layout' },
+            { text: 'Accordion, card, splitter', link: '/components/containers' },
+            { text: 'Tile layout', link: '/components/tilelayout' },
             { text: 'Tabs', link: '/components/tabs' },
+            { text: 'Menus and toolbar', link: '/components/menus' },
+            { text: 'Actions', link: '/components/actions' },
+            { text: 'Carousel', link: '/components/carousel' },
+          ],
+        },
+        {
+          text: 'Feedback',
+          items: [
+            { text: 'Modal', link: '/components/modal' },
             { text: 'Notification', link: '/components/notification' },
-            { text: 'File manager', link: '/components/file-manager' },
+            { text: 'Badges, chips, tooltips, progress', link: '/components/display' },
+          ],
+        },
+        {
+          text: 'Theming',
+          items: [
             { text: 'Theme builder', link: '/components/theme-builder' },
           ],
         },

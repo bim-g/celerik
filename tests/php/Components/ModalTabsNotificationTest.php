@@ -53,6 +53,18 @@ final class ModalTabsNotificationTest extends TestCase
         );
     }
 
+    public function testAScrollableModalBodyIsReachedWithTheKeyboard(): void
+    {
+        $html = Modal::make('terms')->title('Terms')->body('Long text.')->scrollable()->render();
+
+        self::assertStringContainsString('<div class="modal-dialog modal-dialog-scrollable">', $html);
+        self::assertStringContainsString('<div class="modal-body" tabindex="0">Long text.</div>', $html);
+        self::assertStringContainsString(
+            '<div class="modal-body">Text</div>',
+            Modal::make('plain')->title('Plain')->body('Text')->render(),
+        );
+    }
+
     public function testModalCanOpenOnLoad(): void
     {
         self::assertSame(['open' => true], Modal::make()->open()->toArray());

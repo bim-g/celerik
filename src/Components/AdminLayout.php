@@ -36,6 +36,7 @@ final class AdminLayout extends Component
 
     private string $brand = '';
     private ?string $brandUrl = null;
+    private ?string $brandLogo = null;
     private ?Navigation $navigation = null;
     private ?UserMenu $userMenu = null;
     private ?Breadcrumb $breadcrumb = null;
@@ -55,12 +56,15 @@ final class AdminLayout extends Component
     }
 
     /**
-     * The application's name in the app bar, a link to `$url`.
+     * The application's name in the app bar, a link to `$url`, after its logo: the URL of an
+     * image (an SVG, a PNG), shown 2rem high. The name says what the logo is, so the image
+     * has an empty alternative text.
      */
-    public function brand(string $name, ?string $url = null): self
+    public function brand(string $name, ?string $url = null, ?string $logo = null): self
     {
         $this->brand = $name;
         $this->brandUrl = $url;
+        $this->brandLogo = $logo;
 
         return $this;
     }
@@ -159,9 +163,14 @@ final class AdminLayout extends Component
             'aria-controls' => $sidebar,
             'aria-label' => $this->labels['openNavigation'],
         ], Html::tag('span', ['class' => 'navbar-toggler-icon', 'aria-hidden' => 'true'], ''));
+        $brandName = ($this->brandLogo === null ? '' : Html::tag('img', [
+            'class' => 'caelrik-appbar-logo',
+            'src' => $this->brandLogo,
+            'alt' => '',
+        ])) . Html::escape($this->brand);
         $brand = $this->brand === '' ? '' : ($this->brandUrl === null
-            ? Html::tag('span', ['class' => 'navbar-brand mb-0 h1 fs-5'], Html::escape($this->brand))
-            : Html::tag('a', ['class' => 'navbar-brand', 'href' => $this->brandUrl], Html::escape($this->brand)));
+            ? Html::tag('span', ['class' => 'navbar-brand mb-0 h1 fs-5'], $brandName)
+            : Html::tag('a', ['class' => 'navbar-brand', 'href' => $this->brandUrl], $brandName));
         $end = '';
         foreach ($this->appBarItems as $item) {
             $end .= Html::content($item);

@@ -32,7 +32,7 @@ if ($path === '/newsletter' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST')
     } else {
         // Post/Redirect/Get: the message survives the redirect in the session.
         $_SESSION['flash']['success'][] = sprintf('%s is now subscribed.', $_POST['email']);
-        header('Location: /#ui-title', true, 303);
+        header('Location: /modal', true, 303);
         exit;
     }
 }
@@ -55,11 +55,16 @@ $newsletterModal = Modal::make('newsletter-modal')
 
 $tabs = Tabs::make('features')
     ->label('Features')
-    ->tab('grid', 'Grid', 'Server-side paging, sorting, search and export, with declared columns only.')
+    ->tab('grid', 'Grid', 'Server-side paging, sorting, search and export, with declared columns only.', icon: 'table')
     ->tab('forms', 'Forms', Html::raw(
         '<p class="mb-0">Validation, input masks, uploads and a <strong>rich text editor</strong>.</p>',
-    ))
-    ->tab('calendar', 'Calendar', 'Month, week, day and list views, with changes saved through your endpoints.')
+    ), icon: 'ui-checks')
+    ->tab(
+        'calendar',
+        'Calendar',
+        'Month, week, day and list views, with changes saved through your endpoints.',
+        icon: 'calendar3',
+    )
     ->rememberInHash();
 
 $flash = $_SESSION['flash'] ?? [];
@@ -68,4 +73,5 @@ if ($message !== null) {
     $flash['success'][] = $message;
 }
 
-$notification = Notification::make('flash')->fromFlash($flash);
+// Its own id: the Notifications page shows the documentation's demo, named "flash".
+$notification = Notification::make('example-flash')->fromFlash($flash);

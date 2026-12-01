@@ -115,7 +115,9 @@ Every kind of field:
 | `markdown` | A textarea with a formatting toolbar and a preview | [Markdown](#markdown) |
 | `code` | A code editor with syntax colors (CodeMirror 6) | [Code](#code) |
 | `radio`, `checkboxes`, `checkbox`, `switch`, `range`, `color`, `rating` | Choice groups, toggles, sliders, color pickers, stars | [Choices, switches, sliders, colors and ratings](#choices-switches-sliders-colors-and-ratings) |
-| `editor`, `file` | Rich text (Quill), uploads (FilePond) | [Rich text editor](./editor), [File upload](./upload) |
+| `editor` | Rich text (Quill) | [Rich text editor](./editor) |
+| `file` | A file input, uploads (FilePond) | [File upload](./upload) |
+| `file` with `imageEditor()` | A picture cropped, rotated and resized before it is sent | [Editing a picture](./upload#editing-a-picture) |
 
 ### Dates, times and ranges
 
