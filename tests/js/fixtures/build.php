@@ -520,7 +520,7 @@ $fixtures = [
         ->task('design', 'Design', '2026-11-02', '2026-11-13', progress: 50)
         ->task('build', 'Build <api>', '2026-11-16', '2026-11-27', depends: ['design'], color: 'success')
         ->milestone('release', 'Release', '2026-11-30', depends: ['build'])
-        ->updateUrl('/tasks/{id}')->csrf('token-1'),
+        ->updateUrl('/tasks/{id}')->createUrl('/tasks')->deleteUrl('/tasks/{id}')->csrf('token-1'),
 
     'gauges' => new class () {
         public function render(): string

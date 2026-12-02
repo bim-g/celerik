@@ -6,6 +6,7 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Data\InvalidTaskChange;
+use Caelrik\Ui\Data\NewTask;
 use Caelrik\Ui\Data\TaskChange;
 use Caelrik\Ui\Support\Html;
 use Caelrik\Ui\Support\Icon;
@@ -25,12 +26,14 @@ use LogicException;
  *   dates, the handle under it to change its progress. Each task also has a Change button and
  *   a form (the same change from the keyboard, without dragging, and without JavaScript).
  *   Each change is sent to the endpoint; a refused one puts the task back.
+ * - With createUrl() and deleteUrl() (and updateUrl()), tasks are added with the Add a task
+ *   button, and deleted from their Change form, after a confirmation.
  *
  *     Gantt::make('launch')->label('Product launch')->scale('week')
  *         ->task('design', 'Design', '2026-11-02', '2026-11-13', progress: 100)
  *         ->task('build', 'Build', '2026-11-16', '2026-12-11', progress: 40, depends: ['design'])
  *         ->milestone('release', 'Release', '2026-12-14', depends: ['build'])
- *         ->updateUrl('/tasks/{id}')->csrf($token);
+ *         ->updateUrl('/tasks/{id}')->createUrl('/tasks')->deleteUrl('/tasks/{id}')->csrf($token);
  */
 final class Gantt extends Component
 {
@@ -47,15 +50,27 @@ final class Gantt extends Component
         // Changing tasks (updateUrl()).
         'actions' => 'Change',
         'change' => 'Change {task}',
+        'name' => 'Name',
         'date' => 'Date',
         'save' => 'Save',
+        // Adding and deleting tasks (createUrl(), deleteUrl()).
+        'add' => 'Add a task',
+        'create' => 'Add',
+        'delete' => 'Delete',
+        'deleteTask' => 'Delete {task}',
+        'confirmDelete' => 'Delete {task}? The tasks that wait for it will no longer depend on it.',
+        'cancel' => 'Cancel',
+        'added' => '{task} added.',
+        'deleted' => '{task} deleted.',
+        'addFailed' => 'The task could not be added.',
+        'deleteFailed' => '{task} could not be deleted.',
         'help' => 'Drag a bar to move its task, its ends to change its dates, and the triangle under it to change '
             . 'its progress. Or use the Change button of the task.',
         'changed' => '{task}: {start} to {end}, {progress} done.',
         'changedDates' => '{task}: {start} to {end}.',
         'changedMilestone' => '{task}: {start}.',
         'failed' => '{task} could not be changed. It is back as it was.',
-        'invalid' => 'Enter a start and an end date, the end on or after the start, and a progress from 0 to 100.',
+        'invalid' => 'Enter a name, a start date, an end date on or after it, and a progress from 0 to 100.',
     ];
 
     // Pixels per day for each scale; the height of a row's drawing and of the scale.
@@ -70,6 +85,9 @@ final class Gantt extends Component
     private bool $showToday = true;
     private ?string $updateUrl = null;
     private string $updateMethod = 'PATCH';
+    private ?string $createUrl = null;
+    private ?string $deleteUrl = null;
+    private string $deleteMethod = 'DELETE';
     private ?string $csrfToken = null;
     private string $csrfField = '_token';
     private string $csrfHeader = 'X-CSRF-TOKEN';
@@ -210,6 +228,37 @@ final class Gantt extends Component
         return $this;
     }
 
+    /**
+     * Adds an "Add a task" button, whose form is sent to this URL: a form-encoded POST with
+     * `name`, `start`, `end` (Y-m-d; none for a milestone), `progress` (0 to 100, or none),
+     * `milestone` ("1" when checked) and the CSRF token. Read it with newTask(), save it and
+     * answer with its id: {"id": "..."}; refuse it with a 422 and InvalidTaskChange::toArray().
+     * Without JavaScript the form is sent as a page: redirect back to the chart. Needs updateUrl().
+     */
+    public function createUrl(string $url): self
+    {
+        $this->createUrl = $url;
+
+        return $this;
+    }
+
+    /**
+     * Adds a Delete button to each task's Change form, sent to this URL ({id} is the task's
+     * id) after a confirmation, with `_method` and the CSRF token: delete the task, and the
+     * dependencies on it. Refuse it with a 422 and a message. Needs updateUrl().
+     */
+    public function deleteUrl(string $url, string $method = 'DELETE'): self
+    {
+        $method = strtoupper($method);
+        if (!in_array($method, ['POST', 'DELETE'], true)) {
+            throw new InvalidArgumentException(sprintf('Deletions are sent with POST or DELETE, not %s.', $method));
+        }
+        $this->deleteUrl = $url;
+        $this->deleteMethod = $method;
+
+        return $this;
+    }
+
     public function csrf(string $token, string $field = '_token', string $header = 'X-CSRF-TOKEN'): self
     {
         $this->csrfToken = $token;
@@ -221,36 +270,36 @@ final class Gantt extends Component
 
     /**
      * Reads a change the browser sent ($_POST): a start date, an end date on or after it
-     * (the start's day when there is none: a milestone), and a progress from 0 to 100 (null
-     * when none was sent).
+     * (the start's day when there is none: a milestone), a progress from 0 to 100 (null when
+     * none was sent), and a name (null when none was sent: a change made by dragging).
      *
      * @param array<string, mixed> $input
      * @throws InvalidTaskChange With a message for the user (answer it with a 422).
      */
     public function taskChange(array $input): TaskChange
     {
-        $date = static function (mixed $value): ?DateTimeImmutable {
-            if (!is_string($value)) {
-                return null;
-            }
-            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        [$start, $end] = $this->readDates($input, false);
+        $name = array_key_exists('name', $input) ? $this->readName($input['name']) : null;
 
-            return $parsed !== false && $parsed->format('Y-m-d') === $value ? $parsed : null;
-        };
-        $start = $date($input['start'] ?? null);
-        $end = ($input['end'] ?? '') === '' ? $start : $date($input['end']);
-        if ($start === null || $end === null || $end < $start) {
-            throw new InvalidTaskChange($this->labels['invalid']);
-        }
-        $progress = $input['progress'] ?? null;
-        if ($progress === null || $progress === '') {
-            return new TaskChange($start, $end, null);
-        }
-        if (!is_scalar($progress) || preg_match('/^\d{1,3}$/', (string) $progress) !== 1 || (int) $progress > 100) {
-            throw new InvalidTaskChange($this->labels['invalid']);
-        }
+        return new TaskChange($start, $end, $this->readProgress($input['progress'] ?? null), $name);
+    }
 
-        return new TaskChange($start, $end, (int) $progress);
+    /**
+     * Reads a new task the browser sent ($_POST, from createUrl()): a name, a start date, an
+     * end date on or after it (none for a milestone: `milestone` is "1"), and a progress from
+     * 0 to 100 (null when none was sent; always null for a milestone).
+     *
+     * @param array<string, mixed> $input
+     * @throws InvalidTaskChange With a message for the user (answer it with a 422).
+     */
+    public function newTask(array $input): NewTask
+    {
+        $milestone = in_array($input['milestone'] ?? null, ['1', 'on', 'true', true, 1], true);
+        $name = $this->readName($input['name'] ?? null);
+        [$start, $end] = $this->readDates($input, $milestone);
+        $progress = $milestone ? null : $this->readProgress($input['progress'] ?? null);
+
+        return new NewTask($name, $start, $end, $progress, $milestone);
     }
 
     public function toArray(): array
@@ -273,7 +322,8 @@ final class Gantt extends Component
                 'header' => $this->csrfHeader,
             ],
             'labels' => array_intersect_key($this->labels, array_flip([
-                'changed', 'changedDates', 'changedMilestone', 'failed', 'invalid',
+                'changed', 'changedDates', 'changedMilestone', 'failed', 'invalid', 'change', 'deleteTask',
+                'confirmDelete', 'delete', 'cancel', 'added', 'deleted', 'addFailed', 'deleteFailed', 'milestone',
             ])),
         ], static fn (mixed $value): bool => $value !== null);
     }
@@ -292,6 +342,9 @@ final class Gantt extends Component
                     throw new LogicException(sprintf('Task "%s" depends on an unknown task "%s".', $id, $depend));
                 }
             }
+        }
+        if (($this->createUrl !== null || $this->deleteUrl !== null) && $this->updateUrl === null) {
+            throw new LogicException(sprintf('Gantt "%s": createUrl() and deleteUrl() need updateUrl().', $this->id));
         }
         [$from, $to] = $this->range();
         $days = self::days($from, $to) + 1;
@@ -340,12 +393,36 @@ final class Gantt extends Component
             'data-caelrik-gantt-status' => true,
         ], '') : '';
 
+        // Adding tasks: the button and its form, and the rows the script fills for a new task
+        // (a task and a milestone), drawn as PHP draws the others.
+        $add = '';
+        if ($this->createUrl !== null) {
+            $today = $this->today ?? new DateTimeImmutable('today');
+            $add = Html::tag('div', ['class' => 'caelrik-gantt-toolbar'], $this->addForm(
+                $today >= $from && $today <= $to ? $today : $from,
+            ));
+            foreach ([false, true] as $milestone) {
+                $add .= Html::tag('template', [
+                    'data-caelrik-gantt-template' => $milestone ? 'milestone' : 'task',
+                ], $this->row('__new__', [
+                    'name' => '',
+                    'start' => $from,
+                    'end' => $from,
+                    'progress' => null,
+                    'depends' => [],
+                    'color' => 'primary',
+                    'milestone' => $milestone,
+                ], $from, $width, $grid));
+            }
+        }
+
         return Html::tag('div', $this->rootAttributes(array_filter([
             'caelrik-gantt',
             'caelrik-gantt-' . $this->scale,
             $editable ? 'caelrik-gantt-editable' : null,
         ])), Html::tag('p', ['id' => $labelId, 'class' => 'caelrik-gantt-label'], Html::escape($this->label))
             . $help
+            . $add
             . Html::tag('div', [
                 'class' => 'caelrik-gantt-scroll',
                 'role' => 'region',
@@ -523,38 +600,14 @@ final class Gantt extends Component
     {
         $popover = $this->id . '-change-' . $id;
         $title = str_replace('{task}', $task['name'], $this->labels['change']);
-        /** @param array<string, string|bool> $extra */
-        $field = static function (
-            string $name,
-            string $label,
-            string $type,
-            string $value,
-            array $extra = [],
-        ) use ($popover): string {
-            return Html::tag('div', ['class' => 'mb-2'], Html::tag(
-                'label',
-                ['class' => 'form-label small mb-1', 'for' => $popover . '-' . $name],
-                Html::escape($label),
-            ) . Html::tag('input', array_merge([
-                'type' => $type,
-                'class' => 'form-control form-control-sm',
-                'id' => $popover . '-' . $name,
-                'name' => $name,
-                'value' => $value,
-            ], $extra)));
-        };
+        $field = fn (string $name, string $label, string $type, string $value, array $extra = []): string
+            => $this->field($popover, $name, $label, $type, $value, $extra);
 
-        $fields = '';
-        if ($this->updateMethod !== 'POST') {
-            $fields .= Html::tag('input', ['type' => 'hidden', 'name' => '_method', 'value' => $this->updateMethod]);
-        }
-        if ($this->csrfToken !== null) {
-            $fields .= Html::tag('input', [
-                'type' => 'hidden',
-                'name' => $this->csrfField,
-                'value' => $this->csrfToken,
-            ]);
-        }
+        $fields = $this->hidden($this->updateMethod) . $field('name', $this->labels['name'], 'text', $task['name'], [
+            'required' => true,
+            'maxlength' => '200',
+            'autocomplete' => 'off',
+        ]);
         if ($task['milestone']) {
             $fields .= $field('start', $this->labels['date'], 'date', $task['start']->format('Y-m-d'), [
                 'required' => true,
@@ -574,7 +627,7 @@ final class Gantt extends Component
 
         return Html::tag('button', [
             'type' => 'button',
-            'class' => 'btn btn-sm btn-outline-secondary caelrik-gantt-change',
+            'class' => 'btn btn-sm btn-outline-secondary caelrik-action-button caelrik-gantt-change',
             'popovertarget' => $popover,
         ], Icon::make('pencil') . Html::tag('span', ['class' => 'visually-hidden'], Html::escape($title)))
             . Html::tag('div', [
@@ -594,7 +647,136 @@ final class Gantt extends Component
                 . $fields
                 . Html::tag('button', ['type' => 'submit', 'class' => 'btn btn-primary btn-sm'], Html::escape(
                     $this->labels['save'],
+                ))) . $this->deleteForm($id, $task['name']));
+    }
+
+    /**
+     * A task's Delete button, in its Change popover: its own form (forms do not nest), sent
+     * as a page without JavaScript, after a confirmation with it.
+     */
+    private function deleteForm(string $id, string $name): string
+    {
+        if ($this->deleteUrl === null) {
+            return '';
+        }
+
+        return Html::tag('form', [
+            'class' => 'caelrik-gantt-delete',
+            'action' => str_replace('{id}', rawurlencode($id), $this->deleteUrl),
+            'method' => 'post',
+            'data-task' => $id,
+        ], $this->hidden($this->deleteMethod) . Html::tag(
+            'button',
+            ['type' => 'submit', 'class' => 'btn btn-outline-danger btn-sm caelrik-action-button'],
+            Icon::beside(Icon::make('trash'), Html::escape($this->labels['delete']))
+            . Html::tag('span', ['class' => 'visually-hidden'], Html::escape(
+                ' ' . str_replace('{task}', $name, $this->labels['deleteTask']),
+            )),
+        ));
+    }
+
+    /**
+     * The Add a task button and its form, in a popover. Without JavaScript the form is sent
+     * as a page.
+     */
+    private function addForm(DateTimeImmutable $day): string
+    {
+        $popover = $this->id . '-add';
+        $field = fn (string $name, string $label, string $type, string $value, array $extra = []): string
+            => $this->field($popover, $name, $label, $type, $value, $extra);
+
+        return Html::tag('button', [
+            'type' => 'button',
+            'class' => 'btn btn-sm btn-outline-secondary caelrik-action-button caelrik-gantt-add',
+            'popovertarget' => $popover,
+        ], Icon::beside(Icon::make('plus-lg'), Html::escape($this->labels['add'])))
+            . Html::tag('div', [
+                'id' => $popover,
+                'class' => 'caelrik-gantt-form',
+                'popover' => true,
+                'role' => 'dialog',
+                'aria-labelledby' => $popover . '-title',
+            ], Html::tag('form', [
+                'action' => (string) $this->createUrl,
+                'method' => 'post',
+                'data-caelrik-gantt-add' => true,
+            ], Html::tag('p', ['class' => 'caelrik-gantt-form-title', 'id' => $popover . '-title'], Html::escape(
+                $this->labels['add'],
+            ))
+                . $this->hidden('POST')
+                . $field('name', $this->labels['name'], 'text', '', [
+                    'required' => true,
+                    'maxlength' => '200',
+                    'autocomplete' => 'off',
+                ])
+                . $field('start', $this->labels['start'], 'date', $day->format('Y-m-d'), ['required' => true])
+                . $field('end', $this->labels['end'], 'date', $day->format('Y-m-d'))
+                . $field('progress', $this->labels['progress'], 'number', '', [
+                    'min' => '0',
+                    'max' => '100',
+                    'step' => '1',
+                    'inputmode' => 'numeric',
+                ])
+                . Html::tag('div', ['class' => 'form-check mb-3'], Html::tag('input', [
+                    'type' => 'checkbox',
+                    'class' => 'form-check-input',
+                    'id' => $popover . '-milestone',
+                    'name' => 'milestone',
+                    'value' => '1',
+                ]) . Html::tag('label', [
+                    'class' => 'form-check-label small',
+                    'for' => $popover . '-milestone',
+                ], Html::escape($this->labels['milestone'])))
+                . Html::tag('button', ['type' => 'submit', 'class' => 'btn btn-primary btn-sm'], Html::escape(
+                    $this->labels['create'],
                 ))));
+    }
+
+    /**
+     * A labelled field of a task's form.
+     *
+     * @param array<string, string|bool> $extra
+     */
+    private function field(
+        string $form,
+        string $name,
+        string $label,
+        string $type,
+        string $value,
+        array $extra = [],
+    ): string {
+        return Html::tag('div', ['class' => 'mb-2'], Html::tag(
+            'label',
+            ['class' => 'form-label small mb-1', 'for' => $form . '-' . $name],
+            Html::escape($label),
+        ) . Html::tag('input', array_merge([
+            'type' => $type,
+            'class' => 'form-control form-control-sm',
+            'id' => $form . '-' . $name,
+            'name' => $name,
+            'value' => $value,
+        ], $extra)));
+    }
+
+    /**
+     * A form's hidden method (other than POST) and CSRF token.
+     */
+    private function hidden(string $method): string
+    {
+        $fields = $method === 'POST' ? '' : Html::tag('input', [
+            'type' => 'hidden',
+            'name' => '_method',
+            'value' => $method,
+        ]);
+        if ($this->csrfToken !== null) {
+            $fields .= Html::tag('input', [
+                'type' => 'hidden',
+                'name' => $this->csrfField,
+                'value' => $this->csrfToken,
+            ]);
+        }
+
+        return $fields;
     }
 
     private function scaleSvg(DateTimeImmutable $from, DateTimeImmutable $to, int $width): string
@@ -693,6 +875,51 @@ final class Gantt extends Component
             'x2' => self::n($x),
             'y2' => (string) $height,
         ], '');
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array{DateTimeImmutable, DateTimeImmutable}
+     */
+    private function readDates(array $input, bool $milestone): array
+    {
+        $date = static function (mixed $value): ?DateTimeImmutable {
+            if (!is_string($value)) {
+                return null;
+            }
+            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+
+            return $parsed !== false && $parsed->format('Y-m-d') === $value ? $parsed : null;
+        };
+        $start = $date($input['start'] ?? null);
+        $end = $milestone || ($input['end'] ?? '') === '' ? $start : $date($input['end']);
+        if ($start === null || $end === null || $end < $start) {
+            throw new InvalidTaskChange($this->labels['invalid']);
+        }
+
+        return [$start, $end];
+    }
+
+    private function readProgress(mixed $progress): ?int
+    {
+        if ($progress === null || $progress === '') {
+            return null;
+        }
+        if (!is_scalar($progress) || preg_match('/^\d{1,3}$/', (string) $progress) !== 1 || (int) $progress > 100) {
+            throw new InvalidTaskChange($this->labels['invalid']);
+        }
+
+        return (int) $progress;
+    }
+
+    private function readName(mixed $name): string
+    {
+        $name = is_string($name) ? trim($name) : '';
+        if ($name === '' || mb_strlen($name) > 200) {
+            throw new InvalidTaskChange($this->labels['invalid']);
+        }
+
+        return $name;
     }
 
     /**

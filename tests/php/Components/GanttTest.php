@@ -130,6 +130,7 @@ final class GanttTest extends TestCase
         yield 'duplicate' => [static fn () => Gantt::make()->milestone('a', 'A', '2026-03-01')->milestone('a', 'B', '2026-03-02')];
         yield 'label' => [static fn () => Gantt::make()->labels(['nope' => 'x'])];
         yield 'update method' => [static fn () => Gantt::make()->updateUrl('/tasks/{id}', 'DELETE')];
+        yield 'delete method' => [static fn () => Gantt::make()->deleteUrl('/tasks/{id}', 'PATCH')];
     }
 
     public function testAChartWithoutUpdateUrlHasNothingToChange(): void
@@ -203,14 +204,108 @@ final class GanttTest extends TestCase
             'dateFormat' => 'M j, Y',
             'method' => 'PUT',
             'csrf' => ['token' => 't<1>', 'field' => '_csrf', 'header' => 'X-Token'],
-            'labels' => [
-                'changed' => '{task}: {start} to {end}, {progress} done.',
-                'changedDates' => '{task}: {start} to {end}.',
-                'changedMilestone' => '{task}: {start}.',
-                'failed' => '{task} could not be changed. It is back as it was.',
-                'invalid' => 'Enter a start and an end date, the end on or after the start, and a progress from 0 to 100.',
-            ],
-        ], $gantt->toArray());
+        ], array_diff_key($gantt->toArray(), ['labels' => true]));
+        self::assertSame('{task}: {start} to {end}, {progress} done.', $gantt->toArray()['labels']['changed']);
+        self::assertArrayHasKey('confirmDelete', $gantt->toArray()['labels']);
+    }
+
+    public function testTheChangeFormRenamesAndDeletes(): void
+    {
+        $html = $this->launch()->updateUrl('/tasks/{id}')->deleteUrl('/tasks/{id}/delete', 'post')->csrf('t')->render();
+
+        // The name first, then the dates.
+        self::assertMatchesRegularExpression(
+            '#data-task="build"><p class="caelrik-gantt-form-title" id="launch-change-build-title">Change Build &lt;api&gt;</p>'
+            . '<input type="hidden" name="_method" value="PATCH"><input type="hidden" name="_token" value="t">'
+            . '<div class="mb-2"><label class="form-label small mb-1" for="launch-change-build-name">Name</label>'
+            . '<input type="text" class="form-control form-control-sm" id="launch-change-build-name" name="name"'
+            . ' value="Build &lt;api&gt;" required maxlength="200" autocomplete="off"></div>#',
+            $html,
+        );
+        // The Delete form, beside the Change form in the popover, sent with POST here.
+        self::assertStringContainsString(
+            '<button type="submit" class="btn btn-primary btn-sm">Save</button></form>'
+            . '<form class="caelrik-gantt-delete" action="/tasks/build/delete" method="post" data-task="build">'
+            . '<input type="hidden" name="_token" value="t"><button type="submit" class="btn btn-outline-danger btn-sm caelrik-action-button">',
+            $html,
+        );
+        self::assertStringContainsString('Delete<span class="visually-hidden"> Delete Build &lt;api&gt;</span>', $html);
+        self::assertStringNotContainsString('caelrik-gantt-add', $html);
+    }
+
+    public function testTheAddFormAndTheRowsANewTaskIsMadeFrom(): void
+    {
+        $html = $this->launch()->updateUrl('/tasks/{id}')->createUrl('/tasks?project=1&x=<y>')
+            ->deleteUrl('/tasks/{id}')->render();
+
+        self::assertStringContainsString(
+            '<div class="caelrik-gantt-toolbar"><button type="button" class="btn btn-sm btn-outline-secondary caelrik-action-button caelrik-gantt-add"'
+            . ' popovertarget="launch-add">',
+            $html,
+        );
+        self::assertStringContainsString(
+            '<form action="/tasks?project=1&amp;x=&lt;y&gt;" method="post" data-caelrik-gantt-add>',
+            $html,
+        );
+        // Its first day: today, within the chart.
+        self::assertStringContainsString('id="launch-add-start" name="start" value="2026-11-20" required>', $html);
+        self::assertStringContainsString(
+            '<input type="checkbox" class="form-check-input" id="launch-add-milestone" name="milestone" value="1">',
+            $html,
+        );
+        // A task's row and a milestone's, for the script, with "__new__" for the id it gets.
+        self::assertStringContainsString('<template data-caelrik-gantt-template="task"><tr data-task="__new__" data-name="">', $html);
+        self::assertStringContainsString(
+            '<template data-caelrik-gantt-template="milestone"><tr class="is-milestone" data-task="__new__" data-name="">',
+            $html,
+        );
+        self::assertStringContainsString('<form action="/tasks/__new__" method="post" data-task="__new__">', $html);
+        self::assertSame(2, substr_count($html, 'id="launch-change-__new__"'));
+    }
+
+    public function testAddingAndDeletingNeedUpdateUrl(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->launch()->createUrl('/tasks')->render();
+    }
+
+    public function testANewTaskIsReadAndChecked(): void
+    {
+        $gantt = Gantt::make('plan');
+
+        $task = $gantt->newTask(['name' => '  Write the docs ', 'start' => '2026-11-03', 'end' => '2026-11-10', 'progress' => '']);
+        self::assertSame(['Write the docs', '2026-11-03', '2026-11-10', null, false], [
+            $task->name,
+            $task->start->format('Y-m-d'),
+            $task->end->format('Y-m-d'),
+            $task->progress,
+            $task->milestone,
+        ]);
+        // A milestone: one day, no progress, whatever else was sent.
+        $milestone = $gantt->newTask([
+            'name' => 'Release', 'start' => '2026-11-30', 'end' => '2026-12-04', 'progress' => '20', 'milestone' => '1',
+        ]);
+        self::assertSame(['2026-11-30', '2026-11-30', null, true], [
+            $milestone->start->format('Y-m-d'),
+            $milestone->end->format('Y-m-d'),
+            $milestone->progress,
+            $milestone->milestone,
+        ]);
+
+        $refused = [
+            ['start' => '2026-11-03'],
+            ['name' => '   ', 'start' => '2026-11-03'],
+            ['name' => str_repeat('x', 201), 'start' => '2026-11-03'],
+            ['name' => 'A', 'start' => '2026-11-10', 'end' => '2026-11-03'],
+        ];
+        foreach ($refused as $input) {
+            try {
+                $gantt->newTask($input);
+                self::fail('Accepted ' . json_encode($input));
+            } catch (InvalidTaskChange) {
+                self::addToAssertionCount(1);
+            }
+        }
     }
 
     public function testATaskChangeIsReadAndChecked(): void
@@ -230,6 +325,9 @@ final class GanttTest extends TestCase
             $milestone->end->format('Y-m-d'),
             $milestone->progress,
         ]);
+        // No name from a drag; a trimmed name from the Change form.
+        self::assertNull($change->name);
+        self::assertSame('Design v2', $gantt->taskChange(['name' => ' Design v2 ', 'start' => '2026-11-03'])->name);
 
         $refused = [
             [],
@@ -239,6 +337,7 @@ final class GanttTest extends TestCase
             ['start' => '2026-11-03', 'progress' => '101'],
             ['start' => '2026-11-03', 'progress' => '-1'],
             ['start' => '2026-11-03', 'progress' => '4.5'],
+            ['name' => '', 'start' => '2026-11-03'],
         ];
         foreach ($refused as $input) {
             try {

@@ -483,29 +483,50 @@ if (preg_match('#^/tiles/\d+/\d+/\d+\.svg$#', $path) === 1) {
     exit;
 }
 
-// The changeable Gantt chart (gantt-page.php): a change is checked and answered; the test
-// rule "Testing cannot start before December" is refused with a 422. A form sent without
-// JavaScript goes back to the page.
-if (preg_match('#^/gantt/tasks/([a-z]+)$#', $path, $match) === 1 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+// The changeable Gantt chart (gantt-page.php): changes, new tasks and deletions are checked
+// and answered. Refused, for the tests: Testing before December, a task named "Nope", and
+// deleting Release. A form sent without JavaScript goes back to the page.
+if (preg_match('#^/gantt/tasks(?:/([a-z0-9-]+))?$#', $path, $match) === 1 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $page = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'XMLHttpRequest';
     $token = $page ? ($_POST['_token'] ?? '') : ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-    if ($token !== 'test-token' || ($_POST['_method'] ?? '') !== 'PATCH') {
+    $id = $match[1] ?? null;
+    $method = $_POST['_method'] ?? 'POST';
+    $expected = $id === null ? 'POST' : ($method === 'DELETE' ? 'DELETE' : 'PATCH');
+    if ($token !== 'test-token' || $method !== $expected) {
         http_response_code(419);
         header('Content-Type: application/json');
         echo json_encode(['message' => 'The page expired.']);
         exit;
     }
+    $gantt = Gantt::make('plan');
     try {
-        $change = Gantt::make('plan')->taskChange($_POST);
-        if ($match[1] === 'qa' && $change->start->format('Y-m-d') < '2026-12-01') {
-            throw new InvalidTaskChange('Testing cannot start before December.');
+        if ($id === null) {
+            $task = $gantt->newTask($_POST);
+            if ($task->name === 'Nope') {
+                throw new InvalidTaskChange('There is already a task named Nope.');
+            }
+            $id = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($task->name)), '-');
+            $done = ['added', ['id' => $id]];
+        } elseif ($method === 'DELETE') {
+            if ($id === 'release') {
+                throw new InvalidTaskChange('The release date is fixed.');
+            }
+            $done = ['deleted', ['message' => 'Deleted.']];
+        } else {
+            $change = $gantt->taskChange($_POST);
+            if ($id === 'qa' && $change->start->format('Y-m-d') < '2026-12-01') {
+                throw new InvalidTaskChange('Testing cannot start before December.');
+            }
+            $id .= '-' . $change->start->format('Y-m-d');
+            $done = ['changed', ['message' => 'Saved.']];
         }
         if ($page) {
-            header('Location: /gantt?changed=' . $match[1] . '-' . $change->start->format('Y-m-d'), true, 303);
+            header('Location: /gantt?' . $done[0] . '=' . $id, true, 303);
             exit;
         }
+        http_response_code($done[0] === 'added' ? 201 : 200);
         header('Content-Type: application/json');
-        echo json_encode(['message' => 'Saved.']);
+        echo json_encode($done[1]);
     } catch (InvalidTaskChange $refusal) {
         http_response_code(422);
         header('Content-Type: application/json');

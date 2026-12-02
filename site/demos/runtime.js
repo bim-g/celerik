@@ -39,7 +39,11 @@
     var edit = form !== null && (form.has('field') || form.has('column') || Array.from(form.keys()).some(function (key) {
       return key.indexOf('values[') === 0;
     }));
-    var body = edit ? '{}' : JSON.stringify({ message: 'Done. This demo has no server, so nothing was saved.' });
+    // A new Gantt task (Gantt::createUrl()) needs an id.
+    var created = /\/demo-api\/tasks$/.test(url.pathname);
+    var body = edit ? '{}' : JSON.stringify(created
+      ? { id: 'demo-' + Date.now(), message: 'Added. This demo has no server, so nothing was saved.' }
+      : { message: 'Done. This demo has no server, so nothing was saved.' });
     return new Promise(function (resolve) {
       setTimeout(function () {
         resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } }));
