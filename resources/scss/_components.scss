@@ -2316,8 +2316,12 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   border-top: var(--bs-border-width) solid var(--bs-border-color);
 }
 
-// The Add a task button, above the timeline.
+// Above the timeline: the Add a task button and the views.
 .caelrik-gantt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
   margin-bottom: 0.5rem;
 }
 

@@ -13,7 +13,8 @@ use Caelrik\Ui\Components\Gantt;
 
 Gantt::make('launch')
     ->label('Product launch')
-    ->scale('week')                                     // day, week or month
+    ->scale('week')                                     // day, week, month or year
+    ->views(['day', 'week', 'month', 'year'])           // buttons that switch the scale
     ->task('design', 'Design', '2026-11-02', '2026-11-13', progress: 100)
     ->task('build', 'Build', '2026-11-16', '2026-12-11', progress: 40, depends: ['design'], color: 'success')
     ->milestone('release', 'Release', '2026-12-14', depends: ['build']);
@@ -22,10 +23,11 @@ Gantt::make('launch')
 - **`task($id, $name, $start, $end, $progress, $depends, $color)`**: both days are included. Dates are `Y-m-d` strings or `DateTimeInterface` objects. `$depends` lists the ids of the tasks it waits for.
 - **`milestone($id, $name, $date, $depends, $color)`**: one day, drawn as a diamond.
 - **`summary($id, $name, $parent, $depends, $color, $collapsed)`**: a summary task (below). Tasks, milestones and other summaries go under it with `parent:`.
-- **`scale()`**: `day` (28 px a day, weekends shaded), `week` (the default, from Monday) or `month`. The timeline starts and ends on whole days, weeks or months.
+- **`scale()`**: `day` (28 px a day, weekends shaded), `week` (the default, 10 px a day, from Monday), `month` (3 px a day) or `year` (1 px a day). The timeline starts and ends on whole days, weeks, months or years.
+- **`views()`**: buttons (Day, Week, Month, Year, in that order) that draw the timeline again at another scale in the page, without a request: its range, its scale, the grid, today's line, every bar and the arrows. They are toggle buttons (`aria-pressed`) in a group named "View", shown with JavaScript; the list must include `scale()`, the first view. Each switch fires `caelrik:viewchange` with `{scale}`, and dragging then moves bars by that view's days.
 - **`today($date)`**: the day of the red "today" line; the current day by default, `null` to hide it.
 - **`dateFormat()`**: how the start and end are written ("M j, Y" by default).
-- **`labels()`** translates the column headers and "Milestone" (`task`, `start`, `end`, `progress`, `depends`, `timeline`, `milestone`), and the texts of changing tasks (below).
+- **`labels()`** translates the column headers and "Milestone" (`task`, `start`, `end`, `progress`, `depends`, `timeline`, `milestone`), the views (`view`, `day`, `week`, `month`, `year`), and the texts of summaries and of changing tasks (below).
 
 ## Summary tasks
 

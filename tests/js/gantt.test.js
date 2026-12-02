@@ -421,3 +421,57 @@ describe('gantt summary tasks', () => {
     expect(cells('build')[1]).toBe('Nov 25, 2026');
   });
 });
+
+describe('gantt views', () => {
+  // An SVG as a list of shapes: name, class and attributes, numbers to 2 decimals (as PHP
+  // writes them), in the order they are drawn.
+  const shapes = (svg) => [svg, ...svg.querySelectorAll('*')].map((node) => [
+    node.tagName.toLowerCase(),
+    ...[...node.attributes].map((attribute) => `${attribute.name}=${attribute.value
+      .replace(/-?\d+(\.\d+)?/g, (number) => String(Math.round(Number(number) * 100) / 100))}`).sort(),
+    node.children.length === 0 ? node.textContent : '',
+  ].join(' '));
+  const drawing = (element) => [
+    shapes(element.querySelector('.caelrik-gantt-scale')),
+    ...[...element.querySelectorAll('tbody tr')].map((row) => shapes(row.querySelector('.caelrik-gantt-row'))),
+  ];
+  const php = (scale) => {
+    const element = loadFixture(`gantt-views-${scale}`);
+    const result = drawing(element);
+    return result;
+  };
+
+  test.each(['day', 'month', 'year', 'week'])('the %s view is drawn as PHP draws it', (scale) => {
+    const expected = php(scale);
+    const element = loadFixture('gantt-views');
+    const api = initGantt(element, readOptions(element));
+    const group = element.querySelector('.caelrik-gantt-views');
+    expect(group.hidden).toBe(false);
+    const changes = [];
+    element.addEventListener('caelrik:viewchange', (event) => changes.push(event.detail.scale));
+    // From week, through another view, so the week view is drawn by the script too.
+    group.querySelector(`[data-scale="${scale === 'week' ? 'year' : scale}"]`).click();
+    if (scale === 'week') {
+      group.querySelector('[data-scale="week"]').click();
+    }
+    expect(drawing(element)).toEqual(expected);
+    expect(element.classList.contains(`caelrik-gantt-${scale}`)).toBe(true);
+    expect(group.querySelector('[aria-pressed="true"]').dataset.scale).toBe(scale);
+    expect(changes.at(-1)).toBe(scale);
+    api.destroy();
+  });
+
+  test('the cells say the same in every view, and a view already shown is not drawn again', () => {
+    const element = loadFixture('gantt-views');
+    const api = initGantt(element, readOptions(element));
+    const cells = () => [...element.querySelectorAll('tbody td')].map((cell) => cell.textContent);
+    const before = cells();
+    const changes = [];
+    element.addEventListener('caelrik:viewchange', (event) => changes.push(event.detail.scale));
+    element.querySelector('[data-scale="week"]').click();
+    expect(changes).toEqual([]);
+    element.querySelector('[data-scale="month"]').click();
+    expect(cells()).toEqual(before);
+    api.destroy();
+  });
+});

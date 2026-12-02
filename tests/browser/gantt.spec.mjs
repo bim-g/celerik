@@ -302,3 +302,45 @@ test.describe('gantt summary tasks', () => {
     });
   }
 });
+
+test.describe('gantt views', () => {
+  const width = (page, selector) => page.locator(selector).evaluate((element) => element.getBoundingClientRect().width);
+
+  test('a view draws the timeline again: the bars, the scale and the arrows', async ({ page }) => {
+    expect(await open(page)).toEqual([]);
+    const views = page.getByRole('group', { name: 'View' });
+    await expect(views.getByRole('button', { name: 'Week' })).toHaveAttribute('aria-pressed', 'true');
+
+    await views.getByRole('button', { name: 'Month' }).click();
+    await expect(views.getByRole('button', { name: 'Month' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#plan')).toHaveClass(/caelrik-gantt-month/);
+    // Design: 12 days at 3 px a day, less its margins.
+    expect(Math.round(await width(page, '#plan .caelrik-gantt-bar[data-task="design"]'))).toBe(34);
+    await expect(page.locator('#plan .caelrik-gantt-scale text', { hasText: 'Dec' })).toHaveCount(1);
+    await expect(page.locator('#plan .caelrik-gantt-link')).toHaveCount(3);
+    const link = await page.locator('#plan .caelrik-gantt-link[data-from="design"]').evaluate((path) => path.getBoundingClientRect().left);
+    const design = await page.locator('#plan .caelrik-gantt-bar[data-task="design"]').evaluate((bar) => bar.getBoundingClientRect().right);
+    expect(link).toBeCloseTo(design, 0);
+  });
+
+  test('in the day view a bar moves by 28 px a day', async ({ page }) => {
+    await open(page);
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Day' }).click();
+    const bar = page.locator('#plan .caelrik-gantt-bar[data-task="build"]');
+    await bar.scrollIntoViewIfNeeded();
+    const box = await bar.boundingBox();
+    await page.mouse.move(box.x + 30, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 30 + 57, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect(page.locator('#plan tr[data-task="build"] td').nth(0)).toHaveText('Nov 18, 2026');
+  });
+
+  for (const mode of MODES) {
+    test(`no axe-core violations in the year view (${mode})`, async ({ page }) => {
+      await open(page, { mode });
+      await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Year' }).click();
+      expect(await axeViolations(page, { include: '#plan' })).toEqual([]);
+    });
+  }
+});

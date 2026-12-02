@@ -22,8 +22,9 @@ use LogicException;
  * - Milestones are diamonds; "Milestone" is written in their progress cell.
  * - Summary tasks group tasks (and other summaries): their dates span their tasks', their
  *   progress is their tasks' (weighted by days), and with JavaScript they open and close.
- * - The timeline has a scale (day, week or month), a line for today and, with JavaScript,
- *   arrows from each task to the tasks that depend on it. It scrolls sideways, task names stay.
+ * - The timeline has a scale (day, week, month or year), a line for today and, with
+ *   JavaScript, arrows from each task to the tasks that depend on it. It scrolls sideways,
+ *   task names stay. With views(), buttons switch the scale in the page.
  * - With updateUrl(), tasks change: a bar is dragged to move its task, its ends to change its
  *   dates, the handle under it to change its progress. Each task also has a Change button and
  *   a form (the same change from the keyboard, without dragging, and without JavaScript).
@@ -39,7 +40,7 @@ use LogicException;
  */
 final class Gantt extends Component
 {
-    public const SCALES = ['day', 'week', 'month'];
+    public const SCALES = ['day', 'week', 'month', 'year'];
     public const COLORS = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
     public const LABELS = [
         'task' => 'Task',
@@ -49,6 +50,12 @@ final class Gantt extends Component
         'depends' => 'Depends on',
         'timeline' => 'Timeline',
         'milestone' => 'Milestone',
+        // The views (views()).
+        'view' => 'View',
+        'day' => 'Day',
+        'week' => 'Week',
+        'month' => 'Month',
+        'year' => 'Year',
         // Summary tasks.
         'inSummary' => 'in {task}',
         'summary' => 'Summary',
@@ -80,12 +87,15 @@ final class Gantt extends Component
     ];
 
     // Pixels per day for each scale; the height of a row's drawing and of the scale.
-    private const DAY_WIDTH = ['day' => 28, 'week' => 10, 'month' => 3];
+    private const DAY_WIDTH = ['day' => 28, 'week' => 10, 'month' => 3, 'year' => 1];
     private const ROW = 28;
     private const HEAD = 40;
 
     private string $label = '';
     private string $scale = 'week';
+
+    /** @var list<string> */
+    private array $views = [];
     private string $dateFormat = 'M j, Y';
     private ?DateTimeImmutable $today = null;
     private bool $showToday = true;
@@ -123,7 +133,8 @@ final class Gantt extends Component
     }
 
     /**
-     * day, week (default) or month: the width of a day and the scale's marks.
+     * day, week (default), month or year: the width of a day and the scale's marks. With
+     * views(), the scale shown first.
      */
     public function scale(string $scale): self
     {
@@ -131,6 +142,24 @@ final class Gantt extends Component
             throw new InvalidArgumentException(sprintf('Unknown Gantt scale "%s".', $scale));
         }
         $this->scale = $scale;
+
+        return $this;
+    }
+
+    /**
+     * Buttons that switch the scale in the page (with JavaScript), e.g. ['day', 'week',
+     * 'month', 'year']: the timeline is drawn again at that scale. It must include scale().
+     *
+     * @param list<string> $scales
+     */
+    public function views(array $scales): self
+    {
+        foreach ($scales as $scale) {
+            if (!in_array($scale, self::SCALES, true)) {
+                throw new InvalidArgumentException(sprintf('Unknown Gantt scale "%s".', $scale));
+            }
+        }
+        $this->views = array_values(array_intersect(self::SCALES, $scales));
 
         return $this;
     }
@@ -339,24 +368,31 @@ final class Gantt extends Component
 
     public function toArray(): array
     {
-        if ($this->updateUrl === null || $this->tasks === []) {
+        $views = count($this->views) > 1;
+        if (($this->updateUrl === null && !$views) || $this->tasks === []) {
             return [];
         }
         [$from, $to] = $this->range();
+        $today = $this->showToday ? ($this->today ?? new DateTimeImmutable('today')) : null;
 
-        // What the browser needs to move bars by whole days, and to write the dates as PHP does.
+        // What the browser needs to draw the timeline at a scale and move bars by whole days,
+        // and to write the dates as PHP does.
         return array_filter([
             'from' => $from->format('Y-m-d'),
             'days' => self::days($from, $to) + 1,
             'dayWidth' => self::DAY_WIDTH[$this->scale],
+            'scale' => $views ? $this->scale : null,
+            'dayWidths' => $views ? self::DAY_WIDTH : null,
+            'today' => $views ? $today?->format('Y-m-d') : null,
             'dateFormat' => $this->dateFormat,
-            'method' => $this->updateMethod,
+            'method' => $this->updateUrl === null ? null : $this->updateMethod,
             'csrf' => $this->csrfToken === null ? null : [
                 'token' => $this->csrfToken,
                 'field' => $this->csrfField,
                 'header' => $this->csrfHeader,
             ],
-            'labels' => array_intersect_key($this->labels, array_flip([
+            // The texts of changing tasks.
+            'labels' => $this->updateUrl === null ? null : array_intersect_key($this->labels, array_flip([
                 'changed', 'changedDates', 'changedMilestone', 'failed', 'invalid', 'change', 'deleteTask',
                 'confirmDelete', 'delete', 'cancel', 'added', 'deleted', 'addFailed', 'deleteFailed', 'milestone',
                 'inSummary',
@@ -371,6 +407,13 @@ final class Gantt extends Component
         }
         if (trim($this->label) === '') {
             throw new LogicException(sprintf('Gantt "%s" needs a label.', $this->id));
+        }
+        if ($this->views !== [] && !in_array($this->scale, $this->views, true)) {
+            throw new LogicException(sprintf(
+                'Gantt "%s": views() must include its scale, %s.',
+                $this->id,
+                $this->scale,
+            ));
         }
         foreach ($this->tasks as $id => $task) {
             foreach ($task['depends'] as $depend) {
@@ -433,11 +476,10 @@ final class Gantt extends Component
         // Adding tasks: the button and its form, and the rows the script fills for a new task
         // (a task and a milestone), drawn as PHP draws the others.
         $add = '';
+        $toolbar = $this->viewButtons();
         if ($this->createUrl !== null) {
             $today = $this->today ?? new DateTimeImmutable('today');
-            $add = Html::tag('div', ['class' => 'caelrik-gantt-toolbar'], $this->addForm(
-                $today >= $from && $today <= $to ? $today : $from,
-            ));
+            $toolbar = $this->addForm($today >= $from && $today <= $to ? $today : $from) . $toolbar;
             foreach ([false, true] as $milestone) {
                 $add .= Html::tag('template', [
                     'data-caelrik-gantt-template' => $milestone ? 'milestone' : 'task',
@@ -455,6 +497,9 @@ final class Gantt extends Component
                     'level' => 1,
                 ], $from, $width, $grid));
             }
+        }
+        if ($toolbar !== '') {
+            $add = Html::tag('div', ['class' => 'caelrik-gantt-toolbar'], $toolbar) . $add;
         }
 
         return Html::tag('div', $this->rootAttributes(array_filter([
@@ -983,18 +1028,20 @@ final class Gantt extends Component
             $x = self::days($from, $day) * $dayWidth;
             $first = $day == $from;
             // The upper row: months (years on the month scale).
-            $topStart = $this->scale === 'month' ? $day->format('z') === '0' : $day->format('j') === '1';
+            $topStart = in_array($this->scale, ['month', 'year'], true)
+                ? $day->format('z') === '0'
+                : $day->format('j') === '1';
             // A name that would be cut at the right end is left out.
             if (($topStart || $first) && ($first || $x + 60 <= $width)) {
                 $top .= Html::tag('text', ['x' => (string) ($x + 4), 'y' => '15'], Html::escape(
-                    $day->format($this->scale === 'month' ? 'Y' : 'M Y'),
+                    $day->format(in_array($this->scale, ['month', 'year'], true) ? 'Y' : 'M Y'),
                 ));
             }
             // The lower row: days, weeks (from Monday) or months.
             $text = match ($this->scale) {
                 'day' => $day->format('j'),
                 'week' => $day->format('N') === '1' ? $day->format('M j') : null,
-                'month' => $day->format('j') === '1' ? $day->format('M') : null,
+                'month', 'year' => $day->format('j') === '1' ? $day->format('M') : null,
             };
             if ($text !== null) {
                 $bottom .= Html::tag('text', [
@@ -1036,7 +1083,7 @@ final class Gantt extends Component
             $boundary = match ($this->scale) {
                 'day' => true,
                 'week' => $day->format('N') === '1',
-                'month' => $day->format('j') === '1',
+                'month', 'year' => $day->format('j') === '1',
             };
             if ($boundary && $day != $from) {
                 $lines .= Html::tag('line', [
@@ -1117,6 +1164,32 @@ final class Gantt extends Component
         return $name;
     }
 
+    /**
+     * The views' buttons: shown by the script, the current one pressed.
+     */
+    private function viewButtons(): string
+    {
+        if (count($this->views) < 2) {
+            return '';
+        }
+        $buttons = '';
+        foreach ($this->views as $scale) {
+            $buttons .= Html::tag('button', [
+                'type' => 'button',
+                'class' => 'btn btn-outline-secondary caelrik-action-button',
+                'aria-pressed' => $scale === $this->scale ? 'true' : 'false',
+                'data-scale' => $scale,
+            ], Html::escape($this->labels[$scale]));
+        }
+
+        return Html::tag('div', [
+            'class' => 'btn-group btn-group-sm caelrik-gantt-views',
+            'role' => 'group',
+            'aria-label' => $this->labels['view'],
+            'hidden' => true,
+        ], $buttons);
+    }
+
     private function hasSummaries(): bool
     {
         return in_array(true, array_column($this->tasks, 'summary'), true);
@@ -1154,6 +1227,7 @@ final class Gantt extends Component
             'day' => [$from->modify('-1 day'), $to->modify('+1 day')],
             'week' => [$from->modify('monday this week'), $to->modify('sunday this week')],
             'month' => [$from->modify('first day of this month'), $to->modify('last day of this month')],
+            'year' => [$from->setDate((int) $from->format('Y'), 1, 1), $to->setDate((int) $to->format('Y'), 12, 31)],
         };
     }
 

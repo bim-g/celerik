@@ -121,7 +121,8 @@ final class GanttTest extends TestCase
      */
     public static function invalidConfigurations(): iterable
     {
-        yield 'scale' => [static fn () => Gantt::make()->scale('year')];
+        yield 'scale' => [static fn () => Gantt::make()->scale('decade')];
+        yield 'view' => [static fn () => Gantt::make()->views(['week', 'decade'])];
         yield 'date' => [static fn () => Gantt::make()->task('a', 'A', '2026-02-30', '2026-03-01')];
         yield 'date format' => [static fn () => Gantt::make()->task('a', 'A', '01/02/2026', '2026-03-01')];
         yield 'ends before' => [static fn () => Gantt::make()->task('a', 'A', '2026-03-02', '2026-03-01')];
@@ -230,6 +231,59 @@ final class GanttTest extends TestCase
                 self::addToAssertionCount(1);
             }
         }
+    }
+
+    public function testViewsSwitchTheScaleInThePage(): void
+    {
+        $gantt = $this->launch()->scale('month')->views(['year', 'week', 'month']);
+        $html = $gantt->render();
+
+        // In the order of the scales; shown by the script, the current one pressed.
+        self::assertStringContainsString(
+            '<div class="caelrik-gantt-toolbar"><div class="btn-group btn-group-sm caelrik-gantt-views" role="group"'
+            . ' aria-label="View" hidden>'
+            . '<button type="button" class="btn btn-outline-secondary caelrik-action-button" aria-pressed="false"'
+            . ' data-scale="week">Week</button>'
+            . '<button type="button" class="btn btn-outline-secondary caelrik-action-button" aria-pressed="true"'
+            . ' data-scale="month">Month</button>'
+            . '<button type="button" class="btn btn-outline-secondary caelrik-action-button" aria-pressed="false"'
+            . ' data-scale="year">Year</button></div></div>',
+            $html,
+        );
+        // What the script draws with: each scale's width of a day, today, the first scale.
+        self::assertSame([
+            'from' => '2026-11-01',
+            'days' => 30,
+            'dayWidth' => 3,
+            'scale' => 'month',
+            'dayWidths' => ['day' => 28, 'week' => 10, 'month' => 3, 'year' => 1],
+            'today' => '2026-11-20',
+            'dateFormat' => 'M j, Y',
+        ], $gantt->toArray());
+
+        // One view is no switch; a chart without views or changes gives the script nothing.
+        self::assertStringNotContainsString('caelrik-gantt-views', $this->launch()->views(['week'])->render());
+        self::assertSame([], $this->launch()->views(['week'])->toArray());
+    }
+
+    public function testTheYearScaleShowsWholeYearsByMonth(): void
+    {
+        $html = $this->launch()->scale('year')->render();
+
+        self::assertStringContainsString('class="caelrik-gantt caelrik-gantt-year"', $html);
+        // 2026 at 1 px a day: 365 px, Jan 1 to Dec 31; the months' names and lines.
+        self::assertStringContainsString('<svg class="caelrik-gantt-scale" width="365" height="40"', $html);
+        self::assertStringContainsString('<text x="4" y="15">2026</text><text x="4" y="33">Jan</text>', $html);
+        self::assertStringContainsString('<text x="308" y="33">Nov</text>', $html);
+        self::assertStringContainsString('<line class="caelrik-gantt-grid" x1="304" y1="0" x2="304" y2="28"></line>', $html);
+        // Design: Nov 2 (day 305) to Nov 13, 12 px less its margins.
+        self::assertStringContainsString('x="306" y="6" width="10" height="16" rx="3" data-task="design"', $html);
+    }
+
+    public function testViewsMustIncludeTheScale(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->launch()->scale('day')->views(['week', 'month'])->render();
     }
 
     public function testAChartWithoutUpdateUrlHasNothingToChange(): void

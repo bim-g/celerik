@@ -5,6 +5,8 @@
 // - a first scroll that brings today's line into view when it is beyond the right edge.
 // - summary tasks' buttons (aria-expanded, aria-controls: their rows), which close and open
 //   their rows; a summary closed inside an open one keeps its own rows closed.
+// - with Gantt::views() (options.dayWidths): buttons that draw the timeline again at a scale
+//   (day, week, month, year): its range, the scale, the grid, today's line and every bar.
 // - with Gantt::updateUrl() (options.dayWidth): changing tasks. A bar is dragged by whole
 //   days to move its task, its ends to change its dates, the triangle under it to change its
 //   progress (Escape cancels); each task's Change form does the same without dragging. The
@@ -176,15 +178,18 @@ export function initGantt(element, options = {}, deps = {}) {
     observer = new ResizeObserver(() => draw());
     observer.observe(canvas);
   }
-  const stopEditing = options.dayWidth && element.classList.contains('caelrik-gantt-editable')
-    ? initEditing(element, canvas, options, deps, draw)
+  const chart = options.dayWidth ? createChart(options) : null;
+  const stopEditing = chart && element.classList.contains('caelrik-gantt-editable')
+    ? initEditing(element, canvas, options, deps, draw, chart)
     : () => {};
+  const stopViews = chart && options.dayWidths ? initViews(element, canvas, options, chart, draw) : () => {};
   return {
     draw,
     destroy: () => {
       observer?.disconnect();
       stopToggles();
       stopEditing();
+      stopViews();
     },
   };
 }
@@ -247,19 +252,226 @@ function initToggles(canvas, draw) {
   return () => canvas.removeEventListener('click', onClick);
 }
 
+// A row's progress from its third cell ("40%"), or null.
+const cellProgress = (row) => {
+  const match = /^(\d+)%$/.exec(row.querySelectorAll('td')[2]?.textContent.trim() ?? '');
+  return match ? Number(match[1]) : null;
+};
+
+// What the editing and the views share: the timeline's first day (in days since 1970), a
+// day's width and its number of days, which change with the view; a row's state; its shapes.
+function createChart(options) {
+  const geometry = { first: toDay(options.from), dayWidth: options.dayWidth, days: options.days };
+
+  // A task's state: its name, its first and last days (from the chart's first day), its progress.
+  const read = (row) => {
+    const [start, end] = [...row.querySelectorAll('td time')].map((time) => toDay(time.dateTime) - geometry.first);
+    return {
+      name: row.dataset.name ?? row.dataset.task,
+      start,
+      end,
+      // Changeable rows keep it in data-progress; others say it in their third cell.
+      progress: row.dataset.progress === undefined ? cellProgress(row) : Number(row.dataset.progress),
+      milestone: row.classList.contains('is-milestone'),
+      summary: row.classList.contains('is-summary'),
+    };
+  };
+
+  // The bar, its done part and its handles (or the milestone's diamond, or the summary's
+  // bar and ticks), as PHP draws them.
+  const paint = (row, state) => {
+    const svg = row.querySelector('.caelrik-gantt-row');
+    const { dayWidth } = geometry;
+    const x = state.start * dayWidth;
+    const set = (selector, attributes) => {
+      const shape = svg.querySelector(selector);
+      Object.entries(attributes).forEach(([key, value]) => shape?.setAttribute(key, String(value)));
+    };
+    if (state.summary) {
+      const left = x + 1;
+      const right = x + Math.max(2, (state.end - state.start + 1) * dayWidth - 2) + 1;
+      set('.caelrik-gantt-summary', { x: left, width: right - left });
+      set('.caelrik-gantt-summary-start', { points: `${left},8 ${left + 7},8 ${left},20` });
+      set('.caelrik-gantt-summary-end', { points: `${right - 7},8 ${right},8 ${right},20` });
+      return;
+    }
+    if (state.milestone) {
+      const middle = x + dayWidth / 2;
+      set('.caelrik-gantt-milestone', { points: `${middle},6 ${middle + 8},14 ${middle},22 ${middle - 8},14` });
+      return;
+    }
+    const width = Math.max(2, (state.end - state.start + 1) * dayWidth - 2);
+    const done = width * (state.progress ?? 0) / 100;
+    set('.caelrik-gantt-bar', { x: x + 1, width });
+    set('.caelrik-gantt-done', { x: x + 1, width: done });
+    set('[data-edge="start"]', { x: x - 1 });
+    set('[data-edge="end"]', { x: x + 1 + width - 4 });
+    const tip = x + 1 + done;
+    set('[data-edge="progress"]', { points: `${tip},21 ${tip + 5},27 ${tip - 5},27` });
+  };
+
+  return { geometry, read, paint };
+}
+
+// The views (Gantt::views()): the timeline drawn again at another scale, as PHP draws it.
+const ROW = 28;
+const HEAD = 40;
+
+// The first and last days shown at a scale, for tasks from `from` to `to` (days since 1970):
+// a day more on each side, or whole weeks (from Monday), months or years.
+export function rangeOf(scale, from, to) {
+  const date = (day) => new Date(day * DAY);
+  const day = (year, month, number) => Math.round(Date.UTC(year, month, number) / DAY);
+  if (scale === 'day') {
+    return [from - 1, to + 1];
+  }
+  if (scale === 'week') {
+    const weekday = (value) => (date(value).getUTCDay() + 6) % 7;
+    return [from - weekday(from), to + 6 - weekday(to)];
+  }
+  const start = date(from);
+  const end = date(to);
+  if (scale === 'month') {
+    return [day(start.getUTCFullYear(), start.getUTCMonth(), 1), day(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)];
+  }
+  return [day(start.getUTCFullYear(), 0, 1), day(end.getUTCFullYear(), 11, 31)];
+}
+
+// The scale's texts: months (or years) above, then days, weeks or months; and the lines
+// between them and the weekends (day scale) of every row. As Gantt::scaleSvg() and gridLines().
+export function scaleMarks(scale, first, days, dayWidth) {
+  const width = days * dayWidth;
+  const top = [];
+  const bottom = [];
+  const grid = [];
+  const yearly = scale === 'month' || scale === 'year';
+  for (let index = 0; index < days; index += 1) {
+    const value = fromDay(first + index);
+    const date = new Date((first + index) * DAY);
+    const x = index * dayWidth;
+    const weekday = date.getUTCDay();
+    const firstOfMonth = date.getUTCDate() === 1;
+    const topStart = yearly ? firstOfMonth && date.getUTCMonth() === 0 : firstOfMonth;
+    if ((topStart || index === 0) && (index === 0 || x + 60 <= width)) {
+      top.push({ x: x + 4, text: formatDate(value, yearly ? 'Y' : 'M Y') });
+    }
+    if (scale === 'day') {
+      bottom.push({ x: x + dayWidth / 2, text: formatDate(value, 'j'), middle: true });
+      if (weekday === 0 || weekday === 6) {
+        grid.push({ weekend: true, x });
+      }
+    } else if (scale === 'week' ? weekday === 1 : firstOfMonth) {
+      bottom.push({ x: x + 4, text: formatDate(value, scale === 'week' ? 'M j' : 'M') });
+    }
+    const boundary = scale === 'day' || (scale === 'week' ? weekday === 1 : firstOfMonth);
+    if (boundary && index > 0) {
+      grid.push({ x });
+    }
+  }
+  return { top, bottom, grid, width };
+}
+
+function initViews(element, canvas, options, chart, draw) {
+  const group = element.querySelector('.caelrik-gantt-views');
+  if (!group) {
+    return () => {};
+  }
+  group.removeAttribute('hidden');
+  const { geometry } = chart;
+  let current = options.scale;
+  const today = options.today ? toDay(options.today) : null;
+
+  const size = (svg, width, height) => {
+    svg.setAttribute('width', String(width));
+    svg.setAttribute('height', String(height));
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  };
+  const todayLine = (width, height) => {
+    if (today === null) {
+      return [];
+    }
+    const x = (today - geometry.first + 0.5) * geometry.dayWidth;
+    return x < 0 || x > width ? [] : [svgElement('line', {
+      class: 'caelrik-gantt-today', x1: x, y1: 0, x2: x, y2: height,
+    })];
+  };
+  const text = (attributes, content) => {
+    const node = svgElement('text', attributes);
+    node.textContent = content;
+    return node;
+  };
+
+  const redraw = (scale) => {
+    const rows = [...canvas.querySelectorAll('tbody tr[data-task]')];
+    const states = rows.map((row) => [row, chart.read(row)]);
+    const was = geometry.first;
+    const tasks = states.filter(([, state]) => !state.summary);
+    const [from, to] = rangeOf(
+      scale,
+      Math.min(...tasks.map(([, state]) => was + state.start)),
+      Math.max(...tasks.map(([, state]) => was + state.end)),
+    );
+    geometry.first = from;
+    geometry.dayWidth = options.dayWidths[scale];
+    geometry.days = to - from + 1;
+    const marks = scaleMarks(scale, from, geometry.days, geometry.dayWidth);
+
+    const head = canvas.querySelector('.caelrik-gantt-scale');
+    size(head, marks.width, HEAD);
+    head.replaceChildren(
+      ...todayLine(marks.width, HEAD),
+      ...marks.top.map((mark) => text({ x: mark.x, y: 15 }, mark.text)),
+      ...marks.bottom.map((mark) => text(
+        mark.middle ? { x: mark.x, y: 33, 'text-anchor': 'middle' } : { x: mark.x, y: 33 },
+        mark.text,
+      )),
+    );
+    for (const [row, state] of states) {
+      const svg = row.querySelector('.caelrik-gantt-row');
+      size(svg, marks.width, ROW);
+      svg.querySelectorAll('.caelrik-gantt-grid, .caelrik-gantt-weekend, .caelrik-gantt-today')
+        .forEach((node) => node.remove());
+      svg.prepend(...marks.grid.map((mark) => (mark.weekend
+        ? svgElement('rect', {
+          class: 'caelrik-gantt-weekend', x: mark.x, y: 0, width: geometry.dayWidth, height: ROW,
+        })
+        : svgElement('line', {
+          class: 'caelrik-gantt-grid', x1: mark.x, y1: 0, x2: mark.x, y2: ROW,
+        }))), ...todayLine(marks.width, ROW));
+      chart.paint(row, { ...state, start: state.start + was - from, end: state.end + was - from });
+    }
+
+    element.classList.replace(`caelrik-gantt-${current}`, `caelrik-gantt-${scale}`);
+    current = scale;
+    group.querySelectorAll('[data-scale]').forEach((button) => {
+      button.setAttribute('aria-pressed', button.dataset.scale === scale ? 'true' : 'false');
+    });
+    draw();
+    element.dispatchEvent(new CustomEvent('caelrik:viewchange', { bubbles: true, detail: { scale } }));
+  };
+
+  const onClick = (event) => {
+    const button = event.target.closest?.('[data-scale]');
+    if (button && group.contains(button) && button.dataset.scale !== current) {
+      redraw(button.dataset.scale);
+    }
+  };
+  group.addEventListener('click', onClick);
+  return () => group.removeEventListener('click', onClick);
+}
+
 // The Change form of a task (its popover also holds the Delete form).
 const CHANGE_FORM = '.caelrik-gantt-form form[data-task]:not(.caelrik-gantt-delete)';
 
-function initEditing(element, canvas, options, deps, draw) {
+function initEditing(element, canvas, options, deps, draw, chart) {
   const send = deps.fetch ?? ((...args) => fetch(...args));
   const ask = deps.confirm ?? confirmAction;
   const labels = options.labels ?? {};
-  const dayWidth = options.dayWidth;
-  const first = toDay(options.from);
-  const days = options.days;
+  // The chart's first day, a day's width and its number of days: they change with the view.
+  const { geometry, read, paint } = chart;
   const status = element.querySelector('[data-caelrik-gantt-status]');
   const rowOf = (id) => [...canvas.querySelectorAll('tbody tr[data-task]')].find((row) => row.dataset.task === id);
-  const write = (day) => formatDate(fromDay(first + day), options.dateFormat ?? 'M j, Y');
+  const write = (day) => formatDate(fromDay(geometry.first + day), options.dateFormat ?? 'M j, Y');
 
   // Clears first, so the same words said twice are read twice.
   const announce = (text) => {
@@ -269,19 +481,6 @@ function initEditing(element, canvas, options, deps, draw) {
         status.textContent = text;
       }, 50);
     }
-  };
-
-  // A task's state: its name, its first and last days (from the chart's first day), its progress.
-  const read = (row) => {
-    const [start, end] = [...row.querySelectorAll('td time')].map((time) => toDay(time.dateTime) - first);
-    return {
-      name: row.dataset.name ?? row.dataset.task,
-      start,
-      end,
-      progress: row.dataset.progress === undefined ? null : Number(row.dataset.progress),
-      milestone: row.classList.contains('is-milestone'),
-      summary: row.classList.contains('is-summary'),
-    };
   };
 
   // The "Depends on" cells (the fifth) name the tasks each row waits for.
@@ -326,39 +525,6 @@ function initEditing(element, canvas, options, deps, draw) {
     }
   };
 
-  // The bar, its done part and its handles (or the milestone's diamond), as PHP draws them.
-  const paint = (row, state) => {
-    const svg = row.querySelector('.caelrik-gantt-row');
-    const x = state.start * dayWidth;
-    if (state.summary) {
-      const left = x + 1;
-      const right = x + Math.max(2, (state.end - state.start + 1) * dayWidth - 2) + 1;
-      svg.querySelector('.caelrik-gantt-summary')?.setAttribute('x', String(left));
-      svg.querySelector('.caelrik-gantt-summary')?.setAttribute('width', String(right - left));
-      svg.querySelector('.caelrik-gantt-summary-start')?.setAttribute('points', `${left},8 ${left + 7},8 ${left},20`);
-      svg.querySelector('.caelrik-gantt-summary-end')?.setAttribute('points', `${right - 7},8 ${right},8 ${right},20`);
-      return;
-    }
-    if (state.milestone) {
-      const middle = x + dayWidth / 2;
-      svg.querySelector('.caelrik-gantt-milestone')
-        ?.setAttribute('points', `${middle},6 ${middle + 8},14 ${middle},22 ${middle - 8},14`);
-      return;
-    }
-    const width = Math.max(2, (state.end - state.start + 1) * dayWidth - 2);
-    const done = width * (state.progress ?? 0) / 100;
-    const set = (selector, attributes) => {
-      const shape = svg.querySelector(selector);
-      Object.entries(attributes).forEach(([key, value]) => shape?.setAttribute(key, String(value)));
-    };
-    set('.caelrik-gantt-bar', { x: x + 1, width });
-    set('.caelrik-gantt-done', { x: x + 1, width: done });
-    set('[data-edge="start"]', { x: x - 1 });
-    set('[data-edge="end"]', { x: x + 1 + width - 4 });
-    const tip = x + 1 + done;
-    set('[data-edge="progress"]', { points: `${tip},21 ${tip + 5},27 ${tip - 5},27` });
-  };
-
   // The row's cells and its form say the same as the bar.
   const show = (row, state, summaries = true) => {
     paint(row, state);
@@ -366,9 +532,9 @@ function initEditing(element, canvas, options, deps, draw) {
       rename(row, state.name);
     }
     const [start, end] = row.querySelectorAll('td time');
-    start.dateTime = fromDay(first + state.start);
+    start.dateTime = fromDay(geometry.first + state.start);
     start.textContent = write(state.start);
-    end.dateTime = fromDay(first + state.end);
+    end.dateTime = fromDay(geometry.first + state.end);
     end.textContent = write(state.end);
     if (!state.milestone) {
       // The third cell: start, end, progress.
@@ -381,9 +547,9 @@ function initEditing(element, canvas, options, deps, draw) {
     }
     const form = row.querySelector(CHANGE_FORM);
     if (form) {
-      form.elements.start.value = fromDay(first + state.start);
+      form.elements.start.value = fromDay(geometry.first + state.start);
       if (form.elements.end) {
-        form.elements.end.value = fromDay(first + state.end);
+        form.elements.end.value = fromDay(geometry.first + state.end);
       }
       if (form.elements.progress) {
         form.elements.progress.value = state.progress === null ? '' : String(state.progress);
@@ -447,9 +613,9 @@ function initEditing(element, canvas, options, deps, draw) {
     if (after.name !== before.name) {
       body.append('name', after.name);
     }
-    body.append('start', fromDay(first + after.start));
+    body.append('start', fromDay(geometry.first + after.start));
     if (!after.milestone) {
-      body.append('end', fromDay(first + after.end));
+      body.append('end', fromDay(geometry.first + after.end));
       if (after.progress !== null) {
         body.append('progress', String(after.progress));
       }
@@ -491,8 +657,8 @@ function initEditing(element, canvas, options, deps, draw) {
       detail: {
         id: row.dataset.task,
         name: (ok ? after : before).name,
-        start: fromDay(first + (ok ? after : before).start),
-        end: fromDay(first + (ok ? after : before).end),
+        start: fromDay(geometry.first + (ok ? after : before).start),
+        end: fromDay(geometry.first + (ok ? after : before).end),
         progress: (ok ? after : before).progress,
         ok,
       },
@@ -526,13 +692,13 @@ function initEditing(element, canvas, options, deps, draw) {
     const box = svg.getBoundingClientRect();
     const scale = box.width / Number(svg.getAttribute('width')) || 1;
     if (mode === 'progress') {
-      const left = before.start * dayWidth + 1;
-      const width = Math.max(2, (before.end - before.start + 1) * dayWidth - 2);
+      const left = before.start * geometry.dayWidth + 1;
+      const width = Math.max(2, (before.end - before.start + 1) * geometry.dayWidth - 2);
       const x = (event.clientX - box.left) / scale;
       drag.after = { ...before, progress: Math.min(100, Math.max(0, Math.round(((x - left) / width) * 100))) };
     } else {
-      const delta = Math.round((event.clientX - origin) / scale / dayWidth);
-      drag.after = { ...before, ...moveTask(mode, before, delta, days) };
+      const delta = Math.round((event.clientX - origin) / scale / geometry.dayWidth);
+      drag.after = { ...before, ...moveTask(mode, before, delta, geometry.days) };
     }
     paint(row, drag.after);
     draw();
@@ -623,8 +789,8 @@ function initEditing(element, canvas, options, deps, draw) {
     const after = {
       ...before,
       name: values.name ?? before.name,
-      start: toDay(values.start) - first,
-      end: toDay(values.end) - first,
+      start: toDay(values.start) - geometry.first,
+      end: toDay(values.end) - geometry.first,
       progress: before.milestone || values.progress === null ? before.progress : values.progress,
     };
     close(form);
@@ -732,8 +898,8 @@ function initEditing(element, canvas, options, deps, draw) {
     }
     show(row, {
       name: values.name,
-      start: toDay(values.start) - first,
-      end: toDay(values.end) - first,
+      start: toDay(values.start) - geometry.first,
+      end: toDay(values.end) - geometry.first,
       progress: milestone ? null : values.progress,
       milestone,
     });

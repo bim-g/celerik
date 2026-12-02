@@ -57,7 +57,7 @@ $mode = ($_GET['mode'] ?? '') === 'dark' ? 'dark' : 'light';
         ->task('qa', 'Testing', '2026-12-07', '2026-12-11', depends: ['build'], color: 'warning')
         ->milestone('release', 'Release', '2026-12-14', depends: ['qa'], color: 'danger')
         ->updateUrl('/gantt/tasks/{id}')->createUrl('/gantt/tasks')->deleteUrl('/gantt/tasks/{id}')
-        ->csrf('test-token') ?>
+        ->csrf('test-token')->views(['day', 'week', 'month', 'year']) ?>
 </main>
 </body>
 </html>
