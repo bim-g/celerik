@@ -175,6 +175,15 @@ body {
   margin-inline-end: 0.375em;
 }
 
+/* A demo that is a whole page (the documentation's example app: the Admin layout), in a frame. */
+.example-frame {
+  display: block;
+  width: 100%;
+  height: 36rem;
+  border: 1px solid var(--bs-border-color-translucent);
+  border-radius: var(--bs-border-radius);
+}
+
 /* The dashboard's agenda. */
 .example-agenda-item {
   display: flex;

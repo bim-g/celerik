@@ -5,13 +5,16 @@
   var mode = params.get('mode') === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-bs-theme', mode);
 
-  // The example app (site/public/example/): its links to other pages keep the mode, and its
-  // light and dark switch shows the current one.
+  // The example app (site/public/example/): its links to other pages, and the demo in a frame
+  // (the Admin layout), keep the mode; its light and dark switch shows the current one.
   document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('a[href$=".html"]').forEach(function (link) {
       if (!/^[a-z]+:/i.test(link.getAttribute('href'))) {
         link.setAttribute('href', link.getAttribute('href') + '?mode=' + mode);
       }
+    });
+    document.querySelectorAll('iframe[src$=".html"]').forEach(function (frame) {
+      frame.setAttribute('src', frame.getAttribute('src') + '?mode=' + mode);
     });
     document.querySelectorAll('[data-example-mode]').forEach(function (link) {
       var current = link.getAttribute('data-example-mode') === mode;

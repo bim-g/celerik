@@ -114,14 +114,19 @@ $exampleHead = '<link rel="stylesheet" href="../demo-assets/example.css">' . "\n
 // A page for each demo.
 foreach ($results as $name => $components) {
     [$title, , $group, $docs] = $examplePages[$name];
-    // The Admin layout demo is a whole page already: it is shown as it is.
-    if (count($components) === 1 && $components[0] instanceof AdminLayout) {
-        file_put_contents($public . '/example/' . $name . '.html', $page($title, (string) $components[0], ''));
-        continue;
-    }
     // A demo that lays its components out with HTML of its own is one piece, in one card.
     if (array_filter($components, static fn (mixed $item): bool => $item instanceof RawHtml) !== []) {
         $components = [Html::raw(implode('', array_map(Html::content(...), $components)))];
+    }
+    // The Admin layout demo is a whole page (it fills its window): in a frame, so the app's
+    // own menu stays around it and leads back.
+    if (count($components) === 1 && $components[0] instanceof AdminLayout) {
+        $components = [Html::raw(Html::tag('iframe', [
+            'class' => 'example-frame',
+            'src' => '../demos/' . $name . '.html',
+            'title' => $title . ' demo',
+            'loading' => 'lazy',
+        ], ''))];
     }
     $cards = '';
     foreach ($components as $index => $component) {

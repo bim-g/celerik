@@ -159,9 +159,18 @@
 @media (min-width: 960px) {
   body {
     background-color: var(--vp-c-bg);
+  }
+
+  /* The dots on a layer of their own, fixed to the window behind the page: they never scroll.
+     (background-attachment: fixed is ignored by some browsers, iOS Safari among them.) */
+  body::before {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    content: "";
     background-image: radial-gradient(var(--caelrik-docs-dot) 1px, transparent 1.5px);
     background-size: 20px 20px;
-    background-attachment: fixed;
   }
 
   :root .VPDoc .container > .content {
