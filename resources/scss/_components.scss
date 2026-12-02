@@ -2186,6 +2186,20 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   fill: var(--bs-tertiary-bg);
 }
 
+// A task's planned days, under its bar; who works on it, after its bar; how late it is.
+.caelrik-gantt-planned {
+  fill: var(--bs-secondary-color);
+}
+
+.caelrik-gantt-resources {
+  fill: var(--bs-secondary-color);
+  font-size: 11px;
+}
+
+.caelrik-gantt-late {
+  color: var(--bs-danger-text-emphasis);
+}
+
 .caelrik-gantt-today {
   stroke: var(--bs-danger-text-emphasis);
   stroke-width: 2;
@@ -2365,6 +2379,14 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   .caelrik-gantt-link-handle {
     fill: Canvas;
     stroke: CanvasText;
+  }
+
+  .caelrik-gantt-planned {
+    fill: GrayText;
+  }
+
+  .caelrik-gantt-resources {
+    fill: CanvasText;
   }
 
   .caelrik-gantt-link-draft {

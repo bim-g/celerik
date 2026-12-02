@@ -378,3 +378,26 @@ test.describe('gantt dependencies', () => {
     await expect(status(page)).toHaveText('Release depends on no task.');
   });
 });
+
+test.describe('gantt resources and planned days', () => {
+  test('who works on a task and its planned days are in its row, and drawn', async ({ page }) => {
+    expect(await open(page)).toEqual([]);
+    const table = page.getByRole('table', { name: 'Phases' });
+    await expect(table.getByRole('columnheader', { name: 'Resources' })).toBeVisible();
+    await expect(table.getByRole('columnheader', { name: 'Planned' })).toBeVisible();
+    const row = page.locator('#phases tr[data-task="p1-design"]');
+    await expect(row.locator('.caelrik-gantt-resources-cell')).toHaveText('Ada, Grace');
+    await expect(row.locator('.caelrik-gantt-planned-cell')).toHaveText('Nov 2, 2026 to Nov 9, 2026, 2 days late');
+    await expect(row.locator('text.caelrik-gantt-resources')).toHaveText('Ada, Grace');
+    // The planned bar is under the task's own, and ends 2 days before it.
+    const box = (selector) => row.locator(selector).evaluate((shape) => {
+      const { left, right, top } = shape.getBoundingClientRect();
+      return { left, right, top };
+    });
+    const bar = await box('.caelrik-gantt-bar');
+    const planned = await box('.caelrik-gantt-planned');
+    expect(planned.left).toBeCloseTo(bar.left, 0);
+    expect(bar.right - planned.right).toBeCloseTo(20, 0);
+    expect(planned.top).toBeGreaterThan(bar.top);
+  });
+});

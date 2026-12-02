@@ -16,6 +16,8 @@
 //   Gantt::createUrl() the Add a task form adds one: the server answers with its id, and the
 //   row is made from the <template> PHP drew. The circle after a bar is dragged onto another
 //   task, which then depends on it; the Change form's Depends on does the same (no loops).
+//   Who works on a task (its Resources cell, written after its bar) changes in its form too.
+//   A task's planned days stay: its Planned cell says how late it is after each change.
 
 import { confirmAction } from './action.js';
 
@@ -253,6 +255,9 @@ function initToggles(canvas, draw) {
   return () => canvas.removeEventListener('click', onClick);
 }
 
+// Names separated by commas, trimmed, without empty ones or twice the same.
+export const resourceList = (text) => [...new Set(text.split(',').map((name) => name.trim()).filter(Boolean))];
+
 // A row's progress from its third cell ("40%"), or null.
 const cellProgress = (row) => {
   const match = /^(\d+)%$/.exec(row.querySelectorAll('td')[2]?.textContent.trim() ?? '');
@@ -276,6 +281,9 @@ function createChart(options) {
       milestone: row.classList.contains('is-milestone'),
       summary: row.classList.contains('is-summary'),
       depends: (row.dataset.depends ?? '').split(' ').filter(Boolean),
+      resources: row.querySelector('.caelrik-gantt-resources-cell')
+        ? resourceList(row.querySelector('.caelrik-gantt-resources-cell').textContent)
+        : null,
     };
   };
 
@@ -285,10 +293,20 @@ function createChart(options) {
     const svg = row.querySelector('.caelrik-gantt-row');
     const { dayWidth } = geometry;
     const x = state.start * dayWidth;
+    // The names after the bar go after its link circle, when it has one.
+    const gap = svg.querySelector('[data-edge="link"]') ? 16 : 6;
     const set = (selector, attributes) => {
       const shape = svg.querySelector(selector);
       Object.entries(attributes).forEach(([key, value]) => shape?.setAttribute(key, String(value)));
     };
+    // Its planned days: a thin bar under its own (they do not change).
+    if (row.dataset.planned) {
+      const [plannedStart, plannedEnd] = row.dataset.planned.split(' ').map((value) => toDay(value) - geometry.first);
+      set('.caelrik-gantt-planned', {
+        x: plannedStart * dayWidth + 1,
+        width: Math.max(2, (plannedEnd - plannedStart + 1) * dayWidth - 2),
+      });
+    }
     if (state.summary) {
       const left = x + 1;
       const right = x + Math.max(2, (state.end - state.start + 1) * dayWidth - 2) + 1;
@@ -302,6 +320,7 @@ function createChart(options) {
       const middle = x + dayWidth / 2;
       set('.caelrik-gantt-milestone', { points: `${middle},6 ${middle + 8},14 ${middle},22 ${middle - 8},14` });
       set('[data-edge="link"]', { cx: middle + 15 });
+      set('.caelrik-gantt-resources', { x: middle + 8 + gap });
       return;
     }
     const width = Math.max(2, (state.end - state.start + 1) * dayWidth - 2);
@@ -313,6 +332,7 @@ function createChart(options) {
     const tip = x + 1 + done;
     set('[data-edge="progress"]', { points: `${tip},21 ${tip + 5},27 ${tip - 5},27` });
     set('[data-edge="link"]', { cx: x + 1 + width + 7 });
+    set('.caelrik-gantt-resources', { x: x + 1 + width + gap });
   };
 
   return { geometry, read, paint };
@@ -411,10 +431,13 @@ function initViews(element, canvas, options, chart, draw) {
     const states = rows.map((row) => [row, chart.read(row)]);
     const was = geometry.first;
     const tasks = states.filter(([, state]) => !state.summary);
+    // The tasks' days and their planned days.
+    const planned = rows.filter((row) => row.dataset.planned)
+      .flatMap((row) => row.dataset.planned.split(' ').map(toDay));
     const [from, to] = rangeOf(
       scale,
-      Math.min(...tasks.map(([, state]) => was + state.start)),
-      Math.max(...tasks.map(([, state]) => was + state.end)),
+      Math.min(...tasks.map(([, state]) => was + state.start), ...planned),
+      Math.max(...tasks.map(([, state]) => was + state.end), ...planned),
     );
     geometry.first = from;
     geometry.dayWidth = options.dayWidths[scale];
@@ -560,6 +583,31 @@ function initEditing(element, canvas, options, deps, draw, chart) {
         form.elements.progress.value = state.progress === null ? '' : String(state.progress);
       }
     }
+    // How late it is: its last day after its planned one.
+    const late = row.querySelector('.caelrik-gantt-late');
+    if (late && row.dataset.planned) {
+      const days = geometry.first + state.end - toDay(row.dataset.planned.split(' ')[1]);
+      late.textContent = days <= 0 ? '' : `, ${days === 1
+        ? labels.lateOne ?? '1 day late'
+        : fill(labels.late ?? '{days} days late', { days: String(days) })}`;
+    }
+    const cell = row.querySelector('.caelrik-gantt-resources-cell');
+    if (state.resources && cell && state.resources.join(', ') !== cell.textContent) {
+      cell.textContent = state.resources.join(', ');
+      const svg = row.querySelector('.caelrik-gantt-row');
+      let names = svg.querySelector('.caelrik-gantt-resources');
+      if (!names && state.resources.length > 0) {
+        names = svgElement('text', { class: 'caelrik-gantt-resources', y: 18 });
+        svg.append(names);
+      }
+      if (names) {
+        names.textContent = state.resources.join(', ');
+      }
+      paint(row, state);
+      if (form?.elements.resources) {
+        form.elements.resources.value = state.resources.join(', ');
+      }
+    }
     if (state.depends && state.depends.join(' ') !== (row.dataset.depends ?? '')) {
       if (state.depends.length > 0) {
         row.dataset.depends = state.depends.join(' ');
@@ -680,6 +728,9 @@ function initEditing(element, canvas, options, deps, draw, chart) {
     if (after.name !== before.name) {
       body.append('name', after.name);
     }
+    if (after.resources && after.resources.join(', ') !== (before.resources ?? []).join(', ')) {
+      body.append('resources', after.resources.join(', '));
+    }
     // The whole list, after an empty first value (it says the list was sent, even empty).
     if (after.depends.join(' ') !== before.depends.join(' ')) {
       body.append('depends[]', '');
@@ -741,7 +792,7 @@ function initEditing(element, canvas, options, deps, draw, chart) {
   };
 
   const same = (a, b) => a.name === b.name && a.start === b.start && a.end === b.end && a.progress === b.progress
-    && a.depends.join(' ') === b.depends.join(' ');
+    && a.depends.join(' ') === b.depends.join(' ') && (a.resources ?? []).join(', ') === (b.resources ?? []).join(', ');
   const describeDepends = (row, state) => (state.depends.length === 0
     ? fill(labels.unlinked ?? '{task} depends on no task.', { task: state.name })
     : fill(labels.linked ?? '{task} now depends on {depends}.', {
@@ -917,6 +968,7 @@ function initEditing(element, canvas, options, deps, draw, chart) {
       end: toDay(values.end) - geometry.first,
       progress: before.milestone || values.progress === null ? before.progress : values.progress,
       depends,
+      resources: form.elements.resources ? resourceList(form.elements.resources.value) : before.resources,
     };
     close(form);
     row.querySelector('.caelrik-gantt-change')?.focus();
@@ -1027,6 +1079,7 @@ function initEditing(element, canvas, options, deps, draw, chart) {
       end: toDay(values.end) - geometry.first,
       progress: milestone ? null : values.progress,
       milestone,
+      resources: form.elements.resources ? resourceList(form.elements.resources.value) : null,
     });
     close(form);
     form.reset();

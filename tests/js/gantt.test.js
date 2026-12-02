@@ -536,3 +536,47 @@ describe('gantt views', () => {
     api.destroy();
   });
 });
+
+describe('gantt resources', () => {
+  test('who works on a task changes in its form: its cell and the names after its bar follow', async () => {
+    const element = loadFixture('gantt-people');
+    element.querySelectorAll('.caelrik-gantt-row').forEach((svg) => {
+      svg.getBoundingClientRect = () => ({ left: 0, width: Number(svg.getAttribute('width')) });
+    });
+    const fetch = jest.fn(async () => reply(200));
+    const api = initGantt(element, readOptions(element), { fetch });
+    const row = (id) => element.querySelector(`tbody tr[data-task="${id}"]`);
+    const names = (id) => row(id).querySelector('.caelrik-gantt-resources');
+
+    const form = row('build').querySelector('form[data-task]');
+    form.elements.resources.value = 'Linus, , Ada, Linus';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(row('build').querySelector('.caelrik-gantt-resources-cell').textContent).toBe('Linus, Ada');
+    // Build: days 14 to 25, its bar from x 141, 118 wide; its names 16 px after (its link circle).
+    expect(names('build').textContent).toBe('Linus, Ada');
+    expect(names('build').getAttribute('x')).toBe('275');
+    expect(form.elements.resources.value).toBe('Linus, Ada');
+    await flush();
+    expect(Object.fromEntries(fetch.mock.calls[0][1].body)).toMatchObject({ resources: 'Linus, Ada' });
+
+    // The names follow a moved bar.
+    const bar = row('design').querySelector('.caelrik-gantt-bar');
+    bar.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100 }));
+    document.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 120 }));
+    document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 120 }));
+    expect(names('design').getAttribute('x')).toBe('155');
+    await flush();
+    expect(Object.fromEntries(fetch.mock.calls[1][1].body).resources).toBeUndefined();
+
+    // Its planned days stay; how late it is follows: planned to Nov 12, it now ends Nov 15.
+    const late = row('design').querySelector('.caelrik-gantt-late');
+    expect(late.textContent).toBe(', 3 days late');
+    expect(row('design').querySelector('.caelrik-gantt-planned').getAttribute('x')).toBe('1');
+    bar.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100 }));
+    document.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 70 }));
+    document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 70 }));
+    // Back to the chart's first day, Nov 2 to Nov 13: one day after its plan.
+    expect(late.textContent).toBe(', 1 day late');
+    api.destroy();
+  });
+});

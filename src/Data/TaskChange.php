@@ -11,7 +11,8 @@ use DateTimeImmutable;
  * days (both included, the same day for a milestone), its progress from 0 to 100, or null
  * when none was sent (a milestone, or a task without progress), its name, or null when
  * none was sent (a change made by dragging), and the ids of the tasks it depends on, or null
- * when they were not sent (an empty list: it depends on none).
+ * when they were not sent (an empty list: it depends on none), and the people (or teams,
+ * machines...) who work on it, or null when they were not sent.
  */
 final class TaskChange
 {
@@ -22,6 +23,8 @@ final class TaskChange
         public readonly ?string $name = null,
         /** @var list<string>|null */
         public readonly ?array $depends = null,
+        /** @var list<string>|null */
+        public readonly ?array $resources = null,
     ) {
     }
 }
