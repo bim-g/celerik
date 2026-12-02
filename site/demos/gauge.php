@@ -12,8 +12,9 @@ $load = static fn (Gauge $gauge): Gauge => $gauge
 
 return [
     Html::raw('<div class="d-flex flex-wrap gap-4 align-items-end mb-3">'),
-    $load(Gauge::make('cpu')->label('CPU')->value(72)->target(90)),
-    $load(Gauge::make('memory')->label('Memory')->value(41)->size('lg')),
+    // Live: loaded again every 2 seconds (here the documentation answers with a value of its own).
+    $load(Gauge::make('cpu')->label('CPU')->value(72)->target(90)->url('demo-api/gauge/cpu')->refresh(2)),
+    $load(Gauge::make('memory')->label('Memory')->value(41)->size('lg')->url('demo-api/gauge/memory')->refresh(3)),
     $load(Gauge::make('disk')->label('Disk')->value(93)->size('sm')),
     Gauge::make('latency')->label('Response time')->value(180)->range(0, 500)->format('{value} ms')->color('info'),
     Html::raw('</div><div class="col-md-8">'),

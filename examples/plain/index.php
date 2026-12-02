@@ -56,6 +56,18 @@ if ($path === '/logo.svg' || preg_match('~^/(images/carousel|media|files)/[A-Za-
     }
 }
 
+// The gauges page's live figures (pages/gauges.php): {"value": 74}, near each figure's usual
+// value. A real application reads them from its servers.
+if (preg_match('~^/gauges/(cpu|memory|disk|latency)\.json$~', $path, $gauge) === 1) {
+    $usual = ['cpu' => 65, 'memory' => 42, 'disk' => 91, 'latency' => 180][$gauge[1]];
+    $spread = $gauge[1] === 'latency' ? 120 : 12;
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    $top = $gauge[1] === 'latency' ? 500 : 100;
+    echo json_encode(['value' => max(0, min($top, $usual + random_int(-$spread, $spread)))]);
+    exit;
+}
+
 // The demos' requests (an action, a cell edit, a new row, a card moved) are answered as on
 // the documentation site: an edit is accepted quietly, anything else with a message. Nothing
 // is saved; the example's own pages have real endpoints.

@@ -99,7 +99,7 @@ Chart::make('cpu')->type('gauge')->title('CPU load', true)
 - **With `url()`**, the datasets given in PHP are the first values (and the data table's), until the endpoint answers.
 - **From your own script** (a WebSocket, a form): `Caelrik.updateChart('cpu', {labels: ['CPU'], datasets: [{label: 'Load', data: [81]}]})`. Any chart takes new data this way.
 - The new value is animated, unless the user asked for less motion. Each new value is in the data table (for screen readers), but not announced: a value that changes every few seconds would interrupt them all the time.
-- Without JavaScript, a gauge is its data table only. For a gauge drawn in PHP (no JavaScript, a `meter` that says its band and target), see [Gauges and sparklines](./gauge).
+- Without JavaScript, a gauge chart is its data table only. For a single value with colored bands, a target, a bar shape and a `meter` that says them, use the [Gauge component](./gauge): ECharts draws it too, and it is live the same way.
 
 ## Themes
 
