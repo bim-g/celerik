@@ -49,9 +49,32 @@ if ($path === '/logo.svg' || preg_match('~^/(images/carousel|media|files)/[A-Za-
         $types = [
             'svg' => 'image/svg+xml', 'pdf' => 'application/pdf', 'wav' => 'audio/wav', 'vtt' => 'text/vtt',
         ];
+        // Served as a static server does: its length, inline, and in parts (Range). PDF.js and
+        // the media player read files in parts; a whole PDF sent at once is what download
+        // managers catch, so the viewer would get nothing.
+        $size = (int) filesize($file);
+        $start = 0;
+        $end = $size - 1;
+        if (preg_match('/^bytes=(\d*)-(\d*)$/', $_SERVER['HTTP_RANGE'] ?? '', $range) === 1) {
+            $start = $range[1] === '' ? max(0, $size - (int) $range[2]) : (int) $range[1];
+            $end = $range[1] !== '' && $range[2] !== '' ? min((int) $range[2], $size - 1) : $size - 1;
+            if ($start > $end || $start >= $size) {
+                http_response_code(416);
+                header('Content-Range: bytes */' . $size);
+                exit;
+            }
+            http_response_code(206);
+            header(sprintf('Content-Range: bytes %d-%d/%d', $start, $end, $size));
+        }
         header('Content-Type: ' . ($types[pathinfo($file, PATHINFO_EXTENSION)] ?? 'application/octet-stream'));
+        header('Content-Disposition: inline; filename="' . basename($file) . '"');
+        header('Content-Length: ' . ($end - $start + 1));
+        header('Accept-Ranges: bytes');
         header('X-Content-Type-Options: nosniff');
-        readfile($file);
+        $handle = fopen($file, 'rb');
+        fseek($handle, $start);
+        echo $size > 0 ? fread($handle, $end - $start + 1) : '';
+        fclose($handle);
         exit;
     }
 }
