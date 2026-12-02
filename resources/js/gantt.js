@@ -3,6 +3,8 @@
 //   laid over the timeline, sized by attributes (no inline styles) and redrawn when the chart
 //   changes size. They are decorative: the "Depends on" column says the same.
 // - a first scroll that brings today's line into view when it is beyond the right edge.
+// - summary tasks' buttons (aria-expanded, aria-controls: their rows), which close and open
+//   their rows; a summary closed inside an open one keeps its own rows closed.
 // - with Gantt::updateUrl() (options.dayWidth): changing tasks. A bar is dragged by whole
 //   days to move its task, its ends to change its dates, the triangle under it to change its
 //   progress (Escape cancels); each task's Change form does the same without dragging. The
@@ -142,7 +144,8 @@ export function initGantt(element, options = {}, deps = {}) {
       const target = shapeOf(row.dataset.task);
       for (const id of row.dataset.depends.split(' ')) {
         const source = shapeOf(id);
-        if (source && target) {
+        // A task in a closed summary has no arrow.
+        if (source && target && !row.hidden && !source.closest('tr').hidden) {
           overlay.append(svgElement('path', {
             class: 'caelrik-gantt-link',
             d: arrowPath(relative(source.getBoundingClientRect()), relative(target.getBoundingClientRect())),
@@ -166,6 +169,7 @@ export function initGantt(element, options = {}, deps = {}) {
     }
   }
 
+  const stopToggles = initToggles(canvas, draw);
   draw();
   let observer = null;
   if (typeof ResizeObserver === 'function') {
@@ -179,9 +183,68 @@ export function initGantt(element, options = {}, deps = {}) {
     draw,
     destroy: () => {
       observer?.disconnect();
+      stopToggles();
       stopEditing();
     },
   };
+}
+
+// The rows under a summary, at any level.
+const descendants = (canvas, id) => {
+  const rows = [...canvas.querySelectorAll('tbody tr[data-task]')];
+  const found = [];
+  const visit = (parent) => {
+    for (const row of rows) {
+      if (row.dataset.parent === parent) {
+        found.push(row);
+        visit(row.dataset.task);
+      }
+    }
+  };
+  visit(id);
+  return found;
+};
+
+// Shows a summary's rows when it and every summary above them is open.
+export function showRows(canvas) {
+  const rows = new Map([...canvas.querySelectorAll('tbody tr[data-task]')].map((row) => [row.dataset.task, row]));
+  const open = (row) => row.querySelector('.caelrik-gantt-toggle')?.getAttribute('aria-expanded') !== 'false';
+  for (const row of rows.values()) {
+    let parent = rows.get(row.dataset.parent);
+    let hidden = false;
+    while (parent && !hidden) {
+      hidden = !open(parent);
+      parent = rows.get(parent.dataset.parent);
+    }
+    row.hidden = hidden;
+  }
+}
+
+function initToggles(canvas, draw) {
+  const toggles = [...canvas.querySelectorAll('.caelrik-gantt-toggle')];
+  if (toggles.length === 0) {
+    return () => {};
+  }
+  // The name goes in its button, which it names ("Phase 1, expanded").
+  toggles.forEach((toggle) => {
+    const name = toggle.parentElement.querySelector(':scope > .caelrik-gantt-name-text');
+    if (name) {
+      toggle.append(name);
+    }
+    toggle.removeAttribute('hidden');
+  });
+  showRows(canvas);
+  const onClick = (event) => {
+    const toggle = event.target.closest?.('.caelrik-gantt-toggle');
+    if (!toggle || !canvas.contains(toggle)) {
+      return;
+    }
+    toggle.setAttribute('aria-expanded', toggle.getAttribute('aria-expanded') === 'false' ? 'true' : 'false');
+    showRows(canvas);
+    draw();
+  };
+  canvas.addEventListener('click', onClick);
+  return () => canvas.removeEventListener('click', onClick);
 }
 
 // The Change form of a task (its popover also holds the Delete form).
@@ -217,6 +280,7 @@ function initEditing(element, canvas, options, deps, draw) {
       end,
       progress: row.dataset.progress === undefined ? null : Number(row.dataset.progress),
       milestone: row.classList.contains('is-milestone'),
+      summary: row.classList.contains('is-summary'),
     };
   };
 
@@ -233,7 +297,13 @@ function initEditing(element, canvas, options, deps, draw) {
   const rename = (row, name) => {
     const was = row.dataset.name;
     row.dataset.name = name;
-    row.querySelector('th').textContent = name;
+    // In a chart with summaries the name has its own span, beside the button and "in ...".
+    const text = row.querySelector('th .caelrik-gantt-name-text');
+    if (text) {
+      text.textContent = name;
+    } else {
+      row.querySelector('th').textContent = name;
+    }
     const title = fill(labels.change ?? 'Change {task}', { task: name });
     const button = row.querySelector('.caelrik-gantt-change .visually-hidden');
     if (button) {
@@ -260,6 +330,15 @@ function initEditing(element, canvas, options, deps, draw) {
   const paint = (row, state) => {
     const svg = row.querySelector('.caelrik-gantt-row');
     const x = state.start * dayWidth;
+    if (state.summary) {
+      const left = x + 1;
+      const right = x + Math.max(2, (state.end - state.start + 1) * dayWidth - 2) + 1;
+      svg.querySelector('.caelrik-gantt-summary')?.setAttribute('x', String(left));
+      svg.querySelector('.caelrik-gantt-summary')?.setAttribute('width', String(right - left));
+      svg.querySelector('.caelrik-gantt-summary-start')?.setAttribute('points', `${left},8 ${left + 7},8 ${left},20`);
+      svg.querySelector('.caelrik-gantt-summary-end')?.setAttribute('points', `${right - 7},8 ${right},8 ${right},20`);
+      return;
+    }
     if (state.milestone) {
       const middle = x + dayWidth / 2;
       svg.querySelector('.caelrik-gantt-milestone')
@@ -281,9 +360,9 @@ function initEditing(element, canvas, options, deps, draw) {
   };
 
   // The row's cells and its form say the same as the bar.
-  const show = (row, state) => {
+  const show = (row, state, summaries = true) => {
     paint(row, state);
-    if (state.name !== undefined) {
+    if (state.name !== undefined && !state.summary) {
       rename(row, state.name);
     }
     const [start, end] = row.querySelectorAll('td time');
@@ -294,7 +373,7 @@ function initEditing(element, canvas, options, deps, draw) {
     if (!state.milestone) {
       // The third cell: start, end, progress.
       row.querySelectorAll('td')[2].textContent = state.progress === null ? '' : `${state.progress}%`;
-      if (state.progress === null) {
+      if (state.progress === null || state.summary) {
         delete row.dataset.progress;
       } else {
         row.dataset.progress = String(state.progress);
@@ -310,7 +389,39 @@ function initEditing(element, canvas, options, deps, draw) {
         form.elements.progress.value = state.progress === null ? '' : String(state.progress);
       }
     }
+    if (summaries) {
+      summarize();
+    }
     draw();
+  };
+
+  // Each summary from its tasks, the deepest first: its days span theirs, its progress is
+  // its tasks' (at any level, milestones aside), weighted by their days.
+  const summarize = () => {
+    const summaries = [...canvas.querySelectorAll('tbody tr.is-summary')].reverse();
+    for (const row of summaries) {
+      const children = [...canvas.querySelectorAll('tbody tr[data-task]')]
+        .filter((child) => child.dataset.parent === row.dataset.task);
+      if (children.length === 0) {
+        continue;
+      }
+      const states = children.map(read);
+      let weight = 0;
+      let done = 0;
+      for (const leaf of descendants(canvas, row.dataset.task).map(read)) {
+        if (!leaf.milestone && !leaf.summary) {
+          const length = leaf.end - leaf.start + 1;
+          weight += length;
+          done += length * (leaf.progress ?? 0);
+        }
+      }
+      show(row, {
+        ...read(row),
+        start: Math.min(...states.map((state) => state.start)),
+        end: Math.max(...states.map((state) => state.end)),
+        progress: weight === 0 ? null : Math.round(done / weight),
+      }, false);
+    }
   };
 
   const describe = (row, state) => {
@@ -553,7 +664,11 @@ function initEditing(element, canvas, options, deps, draw) {
     const rows = [...canvas.querySelectorAll('tbody tr[data-task]')];
     const next = rows[rows.indexOf(row) + 1] ?? rows[rows.indexOf(row) - 1] ?? null;
     const id = row.dataset.task;
+    const controls = row.id ? canvas.querySelector(`.caelrik-gantt-toggle[aria-controls~="${row.id}"]`) : null;
+    controls?.setAttribute('aria-controls', controls.getAttribute('aria-controls').split(' ')
+      .filter((value) => value !== row.id).join(' '));
     row.remove();
+    summarize();
     for (const other of canvas.querySelectorAll('tbody tr[data-depends]')) {
       const depends = other.dataset.depends.split(' ').filter((depend) => depend !== id);
       if (depends.length > 0) {
@@ -595,7 +710,26 @@ function initEditing(element, canvas, options, deps, draw) {
         }
       }
     }
-    canvas.querySelector('tbody').append(row);
+    // Under its summary, after its last row (the summary opens, so the row can be seen).
+    const parent = form.elements.parent?.value ? rowOf(form.elements.parent.value) : null;
+    if (parent) {
+      const rows = descendants(canvas, parent.dataset.task);
+      (rows.at(-1) ?? parent).after(row);
+      row.dataset.parent = parent.dataset.task;
+      row.dataset.level = String(Number(parent.dataset.level ?? 1) + 1);
+      const inSummary = document.createElement('span');
+      inSummary.className = 'visually-hidden caelrik-gantt-in';
+      inSummary.textContent = ` ${fill(labels.inSummary ?? 'in {task}', { task: parent.dataset.name ?? parent.dataset.task })}`;
+      row.querySelector('th').append(inSummary);
+      const toggle = parent.querySelector('.caelrik-gantt-toggle');
+      toggle?.setAttribute('aria-controls', `${toggle.getAttribute('aria-controls')} ${row.id}`.trim());
+      for (let above = parent; above; above = rowOf(above.dataset.parent)) {
+        above.querySelector('.caelrik-gantt-toggle')?.setAttribute('aria-expanded', 'true');
+      }
+      showRows(canvas);
+    } else {
+      canvas.querySelector('tbody').append(row);
+    }
     show(row, {
       name: values.name,
       start: toDay(values.start) - first,

@@ -20,6 +20,8 @@ use LogicException;
  * column is the timeline. Every row draws its own bar as an SVG sized by attributes (no inline
  * styles), so bars always line up with their rows; the table says everything the bars show.
  * - Milestones are diamonds; "Milestone" is written in their progress cell.
+ * - Summary tasks group tasks (and other summaries): their dates span their tasks', their
+ *   progress is their tasks' (weighted by days), and with JavaScript they open and close.
  * - The timeline has a scale (day, week or month), a line for today and, with JavaScript,
  *   arrows from each task to the tasks that depend on it. It scrolls sideways, task names stay.
  * - With updateUrl(), tasks change: a bar is dragged to move its task, its ends to change its
@@ -47,6 +49,10 @@ final class Gantt extends Component
         'depends' => 'Depends on',
         'timeline' => 'Timeline',
         'milestone' => 'Milestone',
+        // Summary tasks.
+        'inSummary' => 'in {task}',
+        'summary' => 'Summary',
+        'noSummary' => 'None',
         // Changing tasks (updateUrl()).
         'actions' => 'Change',
         'change' => 'Change {task}',
@@ -163,6 +169,7 @@ final class Gantt extends Component
         ?int $progress = null,
         array $depends = [],
         string $color = 'primary',
+        ?string $parent = null,
     ): self {
         $start = self::date($start);
         $end = self::date($end);
@@ -173,7 +180,7 @@ final class Gantt extends Component
             throw new InvalidArgumentException('A task\'s progress is 0 to 100.');
         }
 
-        return $this->add($id, $name, $start, $end, $progress, $depends, $color, false);
+        return $this->add($id, $name, $start, $end, $progress, $depends, $color, false, $parent);
     }
 
     /**
@@ -187,10 +194,35 @@ final class Gantt extends Component
         DateTimeInterface|string $date,
         array $depends = [],
         string $color = 'primary',
+        ?string $parent = null,
     ): self {
         $date = self::date($date);
 
-        return $this->add($id, $name, $date, $date, null, $depends, $color, true);
+        return $this->add($id, $name, $date, $date, null, $depends, $color, true, $parent);
+    }
+
+    /**
+     * A summary task: the tasks whose parent it is (and their own) are under it. Its days span
+     * theirs and its progress is theirs, weighted by days; it is not changed by itself. With
+     * JavaScript it opens and closes ($collapsed: closed at first).
+     *
+     * @param list<string> $depends
+     */
+    public function summary(
+        string $id,
+        string $name,
+        ?string $parent = null,
+        array $depends = [],
+        string $color = 'secondary',
+        bool $collapsed = false,
+    ): self {
+        // Its days and progress are its tasks', when the chart is drawn.
+        $day = new DateTimeImmutable('today');
+        $this->add($id, $name, $day, $day, null, $depends, $color, false, $parent);
+        $this->tasks[$id]['summary'] = true;
+        $this->tasks[$id]['collapsed'] = $collapsed;
+
+        return $this;
     }
 
     /**
@@ -286,8 +318,9 @@ final class Gantt extends Component
 
     /**
      * Reads a new task the browser sent ($_POST, from createUrl()): a name, a start date, an
-     * end date on or after it (none for a milestone: `milestone` is "1"), and a progress from
-     * 0 to 100 (null when none was sent; always null for a milestone).
+     * end date on or after it (none for a milestone: `milestone` is "1"), a progress from
+     * 0 to 100 (null when none was sent; always null for a milestone), and the id of its
+     * summary task (`parent`; null for none: check that it is one of yours).
      *
      * @param array<string, mixed> $input
      * @throws InvalidTaskChange With a message for the user (answer it with a 422).
@@ -298,8 +331,10 @@ final class Gantt extends Component
         $name = $this->readName($input['name'] ?? null);
         [$start, $end] = $this->readDates($input, $milestone);
         $progress = $milestone ? null : $this->readProgress($input['progress'] ?? null);
+        $parent = $input['parent'] ?? null;
+        $parent = is_string($parent) && $parent !== '' ? $parent : null;
 
-        return new NewTask($name, $start, $end, $progress, $milestone);
+        return new NewTask($name, $start, $end, $progress, $milestone, $parent);
     }
 
     public function toArray(): array
@@ -324,6 +359,7 @@ final class Gantt extends Component
             'labels' => array_intersect_key($this->labels, array_flip([
                 'changed', 'changedDates', 'changedMilestone', 'failed', 'invalid', 'change', 'deleteTask',
                 'confirmDelete', 'delete', 'cancel', 'added', 'deleted', 'addFailed', 'deleteFailed', 'milestone',
+                'inSummary',
             ])),
         ], static fn (mixed $value): bool => $value !== null);
     }
@@ -343,6 +379,7 @@ final class Gantt extends Component
                 }
             }
         }
+        $ordered = $this->ordered();
         if (($this->createUrl !== null || $this->deleteUrl !== null) && $this->updateUrl === null) {
             throw new LogicException(sprintf('Gantt "%s": createUrl() and deleteUrl() need updateUrl().', $this->id));
         }
@@ -371,7 +408,7 @@ final class Gantt extends Component
             ));
 
         $rows = '';
-        foreach ($this->tasks as $id => $task) {
+        foreach ($ordered as $id => $task) {
             $rows .= $this->row($id, $task, $from, $width, $grid);
         }
 
@@ -412,6 +449,10 @@ final class Gantt extends Component
                     'depends' => [],
                     'color' => 'primary',
                     'milestone' => $milestone,
+                    'parent' => null,
+                    'summary' => false,
+                    'collapsed' => false,
+                    'level' => 1,
                 ], $from, $width, $grid));
             }
         }
@@ -444,6 +485,7 @@ final class Gantt extends Component
         array $depends,
         string $color,
         bool $milestone,
+        ?string $parent = null,
     ): self {
         if (isset($this->tasks[$id])) {
             throw new InvalidArgumentException(sprintf('There is already a task "%s".', $id));
@@ -459,9 +501,77 @@ final class Gantt extends Component
             'depends' => array_values($depends),
             'color' => $color,
             'milestone' => $milestone,
+            'parent' => $parent,
+            'summary' => false,
+            'collapsed' => false,
         ];
 
         return $this;
+    }
+
+    /**
+     * The tasks in the order of their rows: each summary followed by its tasks, in the order
+     * they were added; a summary's days and progress from its tasks; and each row's level
+     * (1 at the top).
+     *
+     * @return array<string, array{name: string, start: DateTimeImmutable, end: DateTimeImmutable, progress: ?int,
+     *     depends: list<string>, color: string, milestone: bool, parent: ?string, summary: bool, collapsed: bool,
+     *     level: int}>
+     */
+    private function ordered(): array
+    {
+        $children = [];
+        foreach ($this->tasks as $id => $task) {
+            $parent = $task['parent'];
+            if ($parent !== null && !($this->tasks[$parent]['summary'] ?? false)) {
+                throw new LogicException(sprintf('Task "%s" is in "%s", which is not a summary task.', $id, $parent));
+            }
+            $children[$parent ?? ''][] = $id;
+        }
+        $ordered = [];
+        $visit = function (string $id, int $level, array $path) use (&$visit, &$ordered, $children): void {
+            if (in_array($id, $path, true)) {
+                throw new LogicException(sprintf('Summary task "%s" is inside itself.', $id));
+            }
+            $ordered[$id] = $this->tasks[$id] + ['level' => $level];
+            foreach ($children[$id] ?? [] as $child) {
+                $visit($child, $level + 1, [...$path, $id]);
+            }
+        };
+        foreach ($children[''] ?? [] as $id) {
+            $visit($id, 1, []);
+        }
+        if (count($ordered) !== count($this->tasks)) {
+            throw new LogicException('A summary task is inside itself.');
+        }
+
+        // Summaries from their tasks, the deepest first.
+        foreach (array_reverse(array_keys($ordered)) as $id) {
+            if (!$ordered[$id]['summary']) {
+                continue;
+            }
+            $tasks = array_map(fn (string $child): array => $ordered[$child], $children[$id] ?? []);
+            if ($tasks === []) {
+                throw new LogicException(sprintf('Summary task "%s" has no task.', $id));
+            }
+            $ordered[$id]['start'] = min(array_column($tasks, 'start'));
+            $ordered[$id]['end'] = max(array_column($tasks, 'end'));
+            // The progress of all the tasks under it, at any level, weighted by their days.
+            $weight = 0;
+            $done = 0;
+            foreach ($this->leaves($id, $children) as $leaf) {
+                $task = $ordered[$leaf];
+                if ($task['milestone']) {
+                    continue;
+                }
+                $days = self::days($task['start'], $task['end']) + 1;
+                $weight += $days;
+                $done += $days * ($task['progress'] ?? 0);
+            }
+            $ordered[$id]['progress'] = $weight === 0 ? null : (int) round($done / $weight);
+        }
+
+        return $ordered;
     }
 
     /**
@@ -474,8 +584,28 @@ final class Gantt extends Component
         $x = self::days($from, $task['start']) * $dayWidth;
         $length = (self::days($task['start'], $task['end']) + 1) * $dayWidth;
         $class = 'caelrik-gantt-' . $task['color'];
+        $tree = $this->hasSummaries();
+        $editable = $this->updateUrl !== null;
 
-        if ($task['milestone']) {
+        if ($task['summary']) {
+            // A summary: a thin bar from its first to its last day, with a tick at each end.
+            $left = $x + 1;
+            $right = $x + max(2, $length - 2) + 1;
+            $shape = Html::tag('rect', [
+                'class' => 'caelrik-gantt-summary ' . $class,
+                'x' => self::n($left),
+                'y' => '8',
+                'width' => self::n($right - $left),
+                'height' => '6',
+                'data-task' => $id,
+            ], '') . Html::tag('polygon', [
+                'class' => 'caelrik-gantt-summary-start ' . $class,
+                'points' => sprintf('%s,8 %s,8 %s,20', self::n($left), self::n($left + 7), self::n($left)),
+            ], '') . Html::tag('polygon', [
+                'class' => 'caelrik-gantt-summary-end ' . $class,
+                'points' => sprintf('%s,8 %s,8 %s,20', self::n($right - 7), self::n($right), self::n($right)),
+            ], '');
+        } elseif ($task['milestone']) {
             $cx = $x + $dayWidth / 2;
             $mid = self::ROW / 2;
             $shape = Html::tag('polygon', [
@@ -504,7 +634,6 @@ final class Gantt extends Component
                 'data-task' => $id,
             ], '');
             // The done part is always drawn (0 wide at 0%), so a change of progress can grow it.
-            $editable = $this->updateUrl !== null;
             if (($task['progress'] ?? 0) > 0 || $editable) {
                 $shape .= Html::tag('rect', [
                     'class' => 'caelrik-gantt-done ' . $class,
@@ -524,22 +653,59 @@ final class Gantt extends Component
         $progress = $task['milestone']
             ? Html::escape($this->labels['milestone'])
             : ($task['progress'] === null ? '' : $task['progress'] . '%');
-        $editable = $this->updateUrl !== null;
+
+        // In a chart with summaries: a summary's button opens and closes its rows (with
+        // JavaScript, which puts the name in it: the button is named by it), and a task says
+        // which summary it is in.
+        $name = Html::escape($task['name']);
+        if ($tree) {
+            $name = Html::tag('span', ['class' => 'caelrik-gantt-name-text'], $name);
+            if ($task['summary']) {
+                $name = Html::tag('button', [
+                    'type' => 'button',
+                    'class' => 'caelrik-gantt-toggle',
+                    'aria-expanded' => $task['collapsed'] ? 'false' : 'true',
+                    'aria-controls' => implode(' ', array_map(
+                        fn (string $child): string => $this->id . '-row-' . $child,
+                        array_keys(array_filter(
+                            $this->tasks,
+                            static fn (array $other): bool => $other['parent'] === $id,
+                        )),
+                    )),
+                    'hidden' => true,
+                ], (string) Icon::make('chevron-down')) . $name;
+            }
+            if ($task['parent'] !== null) {
+                $name .= Html::tag('span', ['class' => 'visually-hidden caelrik-gantt-in'], Html::escape(
+                    ' ' . str_replace('{task}', $this->tasks[$task['parent']]['name'], $this->labels['inSummary']),
+                ));
+            }
+        }
+        $classes = array_filter([
+            $task['milestone'] ? 'is-milestone' : null,
+            $task['summary'] ? 'is-summary' : null,
+        ]);
 
         return Html::tag('tr', [
-            'class' => $task['milestone'] ? 'is-milestone' : null,
+            'class' => $classes === [] ? null : implode(' ', $classes),
+            'id' => $tree ? $this->id . '-row-' . $id : null,
             'data-task' => $id,
+            'data-parent' => $task['parent'],
+            'data-level' => $tree ? (string) $task['level'] : null,
+            'data-collapsed' => $task['summary'] && $task['collapsed'] ? 'true' : null,
             'data-depends' => $task['depends'] === [] ? null : implode(' ', $task['depends']),
             'data-name' => $editable ? $task['name'] : null,
-            'data-progress' => $editable && !$task['milestone'] && $task['progress'] !== null
+            'data-progress' => $editable && !$task['milestone'] && !$task['summary'] && $task['progress'] !== null
                 ? (string) $task['progress']
                 : null,
-        ], Html::tag('th', ['scope' => 'row', 'class' => 'caelrik-gantt-name'], Html::escape($task['name']))
+        ], Html::tag('th', ['scope' => 'row', 'class' => 'caelrik-gantt-name'], $name)
             . Html::tag('td', [], $this->time($task['start']))
             . Html::tag('td', [], $this->time($task['end']))
             . Html::tag('td', [], $progress)
             . Html::tag('td', [], Html::escape(implode(', ', $names)))
-            . ($editable ? Html::tag('td', ['class' => 'caelrik-gantt-actions'], $this->changeForm($id, $task)) : '')
+            . ($editable ? Html::tag('td', ['class' => 'caelrik-gantt-actions'], $task['summary']
+                ? ''
+                : $this->changeForm($id, $task)) : '')
             . Html::tag('td', ['class' => 'caelrik-gantt-timeline'], Html::tag('svg', [
                 'class' => 'caelrik-gantt-row',
                 'width' => (string) $width,
@@ -717,6 +883,7 @@ final class Gantt extends Component
                     'step' => '1',
                     'inputmode' => 'numeric',
                 ])
+                . $this->summaryField($popover)
                 . Html::tag('div', ['class' => 'form-check mb-3'], Html::tag('input', [
                     'type' => 'checkbox',
                     'class' => 'form-check-input',
@@ -730,6 +897,34 @@ final class Gantt extends Component
                 . Html::tag('button', ['type' => 'submit', 'class' => 'btn btn-primary btn-sm'], Html::escape(
                     $this->labels['create'],
                 ))));
+    }
+
+    /**
+     * The Add form's summary: none, or one of the chart's summaries.
+     */
+    private function summaryField(string $form): string
+    {
+        if (!$this->hasSummaries()) {
+            return '';
+        }
+        $options = Html::tag('option', ['value' => ''], Html::escape($this->labels['noSummary']));
+        foreach ($this->ordered() as $id => $task) {
+            if ($task['summary']) {
+                $options .= Html::tag('option', ['value' => $id], Html::escape(
+                    str_repeat("\u{2003}", $task['level'] - 1) . $task['name'],
+                ));
+            }
+        }
+
+        return Html::tag('div', ['class' => 'mb-2'], Html::tag(
+            'label',
+            ['class' => 'form-label small mb-1', 'for' => $form . '-parent'],
+            Html::escape($this->labels['summary']),
+        ) . Html::tag('select', [
+            'class' => 'form-select form-select-sm',
+            'id' => $form . '-parent',
+            'name' => 'parent',
+        ], $options));
     }
 
     /**
@@ -922,6 +1117,27 @@ final class Gantt extends Component
         return $name;
     }
 
+    private function hasSummaries(): bool
+    {
+        return in_array(true, array_column($this->tasks, 'summary'), true);
+    }
+
+    /**
+     * The tasks under a summary, at any level, without the summaries.
+     *
+     * @param array<string, list<string>> $children
+     * @return list<string>
+     */
+    private function leaves(string $id, array $children): array
+    {
+        $leaves = [];
+        foreach ($children[$id] ?? [] as $child) {
+            array_push($leaves, ...($this->tasks[$child]['summary'] ? $this->leaves($child, $children) : [$child]));
+        }
+
+        return $leaves;
+    }
+
     /**
      * The first and last days shown: the tasks' days, widened to whole weeks or months.
      *
@@ -929,8 +1145,10 @@ final class Gantt extends Component
      */
     private function range(): array
     {
-        $from = min(array_column($this->tasks, 'start'));
-        $to = max(array_column($this->tasks, 'end'));
+        // A summary's days are its tasks'.
+        $tasks = array_filter($this->tasks, static fn (array $task): bool => !$task['summary']);
+        $from = min(array_column($tasks, 'start'));
+        $to = max(array_column($tasks, 'end'));
 
         return match ($this->scale) {
             'day' => [$from->modify('-1 day'), $to->modify('+1 day')],

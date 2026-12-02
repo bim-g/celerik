@@ -133,6 +133,105 @@ final class GanttTest extends TestCase
         yield 'delete method' => [static fn () => Gantt::make()->deleteUrl('/tasks/{id}', 'PATCH')];
     }
 
+    private function phases(): Gantt
+    {
+        return Gantt::make('plan')->label('Plan')->today('2026-11-20')
+            ->milestone('release', 'Release', '2026-11-30', depends: ['p1'])
+            ->summary('p1', 'Phase 1')
+            ->task('design', 'Design', '2026-11-02', '2026-11-11', progress: 100, parent: 'p1')
+            ->summary('build', 'Build', parent: 'p1', collapsed: true)
+            ->task('api', 'API', '2026-11-12', '2026-11-21', progress: 50, parent: 'build')
+            ->task('ui', 'UI', '2026-11-16', '2026-11-25', progress: 0, depends: ['api'], parent: 'build')
+            ->milestone('demo', 'Demo', '2026-11-26', parent: 'build');
+    }
+
+    public function testSummaryTasksSpanTheirTasksInTheOrderOfTheTree(): void
+    {
+        $html = $this->phases()->render();
+
+        // Rows in the order of the tree: Release was added first, at the top level.
+        preg_match_all('#<tr [^>]*data-task="([a-z0-9]+)"#', $html, $rows);
+        self::assertSame(['release', 'p1', 'design', 'build', 'api', 'ui', 'demo'], $rows[1]);
+        self::assertStringContainsString(
+            '<tr class="is-summary" id="plan-row-build" data-task="build" data-parent="p1" data-level="2" data-collapsed="true">',
+            $html,
+        );
+        self::assertStringContainsString('<tr id="plan-row-api" data-task="api" data-parent="build" data-level="3">', $html);
+
+        // Phase 1: Nov 2 to Nov 26 (Demo, a milestone, is its last day); 50% of its three tasks'
+        // 30 days (Design 100%, API 50%, UI 0%), the milestone aside. Build: 25%.
+        self::assertMatchesRegularExpression(
+            '#data-task="p1" data-level="1">.*?<time datetime="2026-11-02">.*?<time datetime="2026-11-26">.*?<td>50%</td>#s',
+            $html,
+        );
+        self::assertMatchesRegularExpression('#data-task="build" .*?<td>25%</td>#s', $html);
+        // A thin bar with a tick at each end, in the summary's color (secondary by default).
+        self::assertStringContainsString(
+            '<rect class="caelrik-gantt-summary caelrik-gantt-secondary" x="1" y="8" width="248" height="6" data-task="p1"></rect>'
+            . '<polygon class="caelrik-gantt-summary-start caelrik-gantt-secondary" points="1,8 8,8 1,20"></polygon>'
+            . '<polygon class="caelrik-gantt-summary-end caelrik-gantt-secondary" points="242,8 249,8 249,20"></polygon>',
+            $html,
+        );
+
+        // The button that opens and closes its rows: shown by the script; closed for Build.
+        self::assertStringContainsString(
+            '<button type="button" class="caelrik-gantt-toggle" aria-expanded="false" aria-controls="plan-row-api plan-row-ui'
+            . ' plan-row-demo" hidden>',
+            $html,
+        );
+        self::assertStringContainsString(
+            '</svg></button><span class="caelrik-gantt-name-text">Build</span>'
+            . '<span class="visually-hidden caelrik-gantt-in"> in Phase 1</span></th>',
+            $html,
+        );
+        // A task at the top level says nothing more.
+        self::assertStringContainsString(
+            '<th scope="row" class="caelrik-gantt-name"><span class="caelrik-gantt-name-text">Release</span></th>',
+            $html,
+        );
+    }
+
+    public function testASummaryIsNotChangedByItself(): void
+    {
+        $html = $this->phases()->updateUrl('/tasks/{id}')->createUrl('/tasks')->render();
+
+        self::assertStringNotContainsString('launch-change-p1', $html);
+        self::assertStringNotContainsString('plan-change-p1"', $html);
+        self::assertMatchesRegularExpression('#data-task="p1" data-level="1" data-name="Phase 1">#', $html);
+        self::assertStringNotContainsString('data-task="p1" data-level="1" data-name="Phase 1" data-progress', $html);
+        self::assertStringContainsString('plan-change-design', $html);
+        // The Add form: under no summary, or one of them (indented by level).
+        self::assertStringContainsString(
+            '<select class="form-select form-select-sm" id="plan-add-parent" name="parent"><option value="">None</option>'
+            . "<option value=\"p1\">Phase 1</option><option value=\"build\">\u{2003}Build</option></select>",
+            $html,
+        );
+        self::assertSame('build', $this->phases()->newTask(['name' => 'Tests', 'start' => '2026-11-20', 'parent' => 'build'])->parent);
+        self::assertNull($this->phases()->newTask(['name' => 'Tests', 'start' => '2026-11-20', 'parent' => ''])->parent);
+    }
+
+    public function testATreeMustHoldTogether(): void
+    {
+        $cases = [
+            'empty summary' => static fn () => Gantt::make('x')->label('X')->summary('s', 'S')
+                ->task('a', 'A', '2026-01-01', '2026-01-02'),
+            'parent is a task' => static fn () => Gantt::make('x')->label('X')
+                ->task('a', 'A', '2026-01-01', '2026-01-02')->task('b', 'B', '2026-01-01', '2026-01-02', parent: 'a'),
+            'unknown parent' => static fn () => Gantt::make('x')->label('X')
+                ->task('a', 'A', '2026-01-01', '2026-01-02', parent: 'nope'),
+            'inside itself' => static fn () => Gantt::make('x')->label('X')->summary('s', 'S', parent: 't')
+                ->summary('t', 'T', parent: 's')->task('a', 'A', '2026-01-01', '2026-01-02', parent: 's'),
+        ];
+        foreach ($cases as $case => $gantt) {
+            try {
+                $gantt()->render();
+                self::fail('Rendered: ' . $case);
+            } catch (LogicException) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testAChartWithoutUpdateUrlHasNothingToChange(): void
     {
         $html = $this->launch()->render();

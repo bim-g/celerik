@@ -341,3 +341,83 @@ describe('gantt arrows', () => {
     expect(initGantt(document.getElementById('g'))).toBeNull();
   });
 });
+
+describe('gantt summary tasks', () => {
+  let element;
+  let fetch;
+  let api;
+
+  const row = (id) => element.querySelector(`tbody tr[data-task="${id}"]`);
+  const toggle = (id) => row(id).querySelector('.caelrik-gantt-toggle');
+  const visible = () => [...element.querySelectorAll('tbody tr[data-task]')].filter((node) => !node.hidden)
+    .map((node) => node.dataset.task);
+  const cells = (id) => [...row(id).querySelectorAll('td')].slice(0, 3).map((cell) => cell.textContent);
+  const submit = (form) => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+  beforeEach(() => {
+    element = loadFixture('gantt-summary');
+    element.querySelectorAll('.caelrik-gantt-row').forEach((svg) => {
+      svg.getBoundingClientRect = () => ({ left: 0, width: Number(svg.getAttribute('width')) });
+    });
+    fetch = jest.fn(async () => reply(200));
+    api = initGantt(element, readOptions(element), { fetch, confirm: async () => true });
+  });
+
+  afterEach(() => api.destroy());
+
+  test('summaries open and close their rows; a closed one inside an open one stays closed', () => {
+    expect(toggle('p1').hidden).toBe(false);
+    // The name is in the button, which it names.
+    expect(toggle('build').textContent).toBe('Build');
+    expect(row('build').querySelector('th').textContent).toBe('Build in Phase 1');
+    expect(visible()).toEqual(['p1', 'design', 'build', 'release']);
+    toggle('build').click();
+    expect(toggle('build').getAttribute('aria-expanded')).toBe('true');
+    expect(visible()).toEqual(['p1', 'design', 'build', 'api', 'ui', 'release']);
+    toggle('build').click();
+    toggle('p1').click();
+    expect(visible()).toEqual(['p1', 'release']);
+    toggle('p1').click();
+    expect(visible()).toEqual(['p1', 'design', 'build', 'release']);
+    // No arrow to or from a hidden row.
+    expect(element.querySelector('.caelrik-gantt-link[data-from="api"]')).toBeNull();
+    expect(element.querySelector('.caelrik-gantt-link[data-from="p1"][data-to="release"]')).not.toBeNull();
+  });
+
+  test('a changed task changes its summaries: their days and their progress', async () => {
+    toggle('build').click();
+    const form = row('api').querySelector('form[data-task]');
+    form.elements.end.value = '2026-11-28';
+    form.elements.progress.value = '100';
+    submit(form);
+    await flush();
+    // Build: API (17 days, 100%) and UI (10 days, 0%): 63%, to Nov 28. Phase 1: with Design's 10 days at 100%.
+    expect(cells('build')).toEqual(['Nov 12, 2026', 'Nov 28, 2026', '63%']);
+    expect(cells('p1')).toEqual(['Nov 2, 2026', 'Nov 28, 2026', '73%']);
+    expect(row('p1').querySelector('.caelrik-gantt-summary').getAttribute('width')).toBe('268');
+  });
+
+  test('a new task goes under its summary, which opens; a deleted one leaves it', async () => {
+    fetch.mockResolvedValueOnce(reply(201, { id: 'tests' }));
+    const add = element.querySelector('form[data-caelrik-gantt-add]');
+    add.elements.name.value = 'Tests';
+    add.elements.start.value = '2026-11-23';
+    add.elements.end.value = '2026-12-04';
+    add.elements.parent.value = 'build';
+    submit(add);
+    await flush();
+    expect(visible()).toEqual(['p1', 'design', 'build', 'api', 'ui', 'tests', 'release']);
+    expect(row('tests').dataset).toMatchObject({ parent: 'build', level: '3' });
+    expect(row('tests').id).toBe('tree-row-tests');
+    expect(row('tests').querySelector('th').textContent).toBe('Tests in Build');
+    expect(toggle('build').getAttribute('aria-controls')).toBe('tree-row-api tree-row-ui tree-row-tests');
+    expect(cells('build')[1]).toBe('Dec 4, 2026');
+    expect(Object.fromEntries(fetch.mock.calls[0][1].body)).toMatchObject({ name: 'Tests', parent: 'build' });
+
+    submit(row('tests').querySelector('.caelrik-gantt-delete'));
+    await flush();
+    expect(row('tests')).toBeNull();
+    expect(toggle('build').getAttribute('aria-controls')).toBe('tree-row-api tree-row-ui');
+    expect(cells('build')[1]).toBe('Nov 25, 2026');
+  });
+});

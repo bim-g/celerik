@@ -258,3 +258,47 @@ test.describe('gantt changes', () => {
     });
   }
 });
+
+test.describe('gantt summary tasks', () => {
+  test('a summary opens and closes its rows from the keyboard, and the arrows follow', async ({ page }) => {
+    expect(await open(page)).toEqual([]);
+    const table = page.getByRole('table', { name: 'Phases' });
+    // The summary's name is its button's.
+    const building = table.getByRole('button', { name: 'Building' });
+    await expect(table.getByRole('rowheader', { name: 'Building in Phase 1' })).toBeVisible();
+    await expect(building).toHaveAttribute('aria-expanded', 'false');
+    await expect(table.getByRole('row', { name: /^Endpoints/ })).toBeHidden();
+    // A task says which summary it is in; a summary's dates and progress are its tasks'.
+    await expect(table.getByRole('rowheader', { name: 'Wireframes in Phase 1' })).toBeVisible();
+    await expect(page.locator('#phases tr[data-task="p1"] td').nth(2)).toHaveText('50%');
+
+    await building.focus();
+    await page.keyboard.press('Enter');
+    await expect(building).toHaveAttribute('aria-expanded', 'true');
+    await expect(table.getByRole('rowheader', { name: 'Endpoints in Building' })).toBeVisible();
+    await expect(page.locator('#phases .caelrik-gantt-link[data-from="p1-api"]')).toHaveCount(1);
+
+    await table.getByRole('button', { name: 'Phase 1', exact: true }).click();
+    await expect(table.getByRole('row', { name: /^Wireframes/ })).toBeHidden();
+    await expect(table.getByRole('row', { name: /^Endpoints/ })).toBeHidden();
+    await expect(page.locator('#phases .caelrik-gantt-link[data-from="p1-api"]')).toHaveCount(0);
+    await expect(page.locator('#phases .caelrik-gantt-link[data-from="p1"]')).toHaveCount(1);
+  });
+
+  test('without JavaScript every row is shown, without buttons', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto('/gantt');
+    await expect(page.getByRole('table', { name: 'Phases' }).getByRole('row', { name: /^Endpoints/ })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Phases' }).getByRole('button')).toHaveCount(0);
+    await context.close();
+  });
+
+  for (const mode of MODES) {
+    test(`no axe-core violations with the summaries open (${mode})`, async ({ page }) => {
+      await open(page, { mode });
+      await page.getByRole('table', { name: 'Phases' }).getByRole('button', { name: 'Building' }).click();
+      expect(await axeViolations(page, { include: '#phases' })).toEqual([]);
+    });
+  }
+});
