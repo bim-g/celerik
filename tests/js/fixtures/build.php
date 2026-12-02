@@ -70,6 +70,13 @@ use Caelrik\Ui\Upload\UploadRules;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
+// One chart at several scales (gantt-views*).
+$views = static fn (): Gantt => Gantt::make('views')->label('Views')->today('2026-11-20')
+    ->summary('p1', 'Phase 1')
+    ->task('design', 'Design', '2026-11-02', '2026-11-13', progress: 37, parent: 'p1')
+    ->task('build', 'Build', '2026-11-16', '2026-12-04', depends: ['design'], color: 'success', parent: 'p1')
+    ->milestone('release', 'Release', '2026-12-07', depends: ['p1'], color: 'danger');
+
 $fixtures = [
     'scheduler' => Scheduler::make('team-calendar')
         ->title('Team calendar')
@@ -514,6 +521,24 @@ $fixtures = [
         ->task('build', 'Build <api>', '2026-11-16', '2026-11-27', progress: 40, depends: ['design'], color: 'success')
         ->task('docs', 'Docs', '2026-11-16', '2026-11-20', depends: ['design'], color: 'secondary')
         ->milestone('release', 'Release', '2026-11-30', depends: ['build', 'docs'], color: 'danger'),
+
+    // Views: the same chart with buttons (from week), and drawn by PHP at each scale, so the
+    // script's drawing can be compared with PHP's.
+    'gantt-views' => $views()->scale('week')->views(['day', 'week', 'month', 'year']),
+    'gantt-views-day' => $views()->scale('day'),
+    'gantt-views-week' => $views()->scale('week'),
+    'gantt-views-month' => $views()->scale('month'),
+    'gantt-views-year' => $views()->scale('year'),
+
+    // Summary tasks, changeable: Phase 1 holds Design and Build (closed), which holds API and UI.
+    'gantt-summary' => Gantt::make('tree')->label('Tree')->today('2026-11-20')
+        ->summary('p1', 'Phase 1')
+        ->task('design', 'Design', '2026-11-02', '2026-11-11', progress: 100, parent: 'p1')
+        ->summary('build', 'Build', parent: 'p1', collapsed: true)
+        ->task('api', 'API', '2026-11-12', '2026-11-21', progress: 50, parent: 'build')
+        ->task('ui', 'UI', '2026-11-16', '2026-11-25', progress: 0, depends: ['api'], parent: 'build')
+        ->milestone('release', 'Release', '2026-11-30', depends: ['p1'])
+        ->updateUrl('/tasks/{id}')->createUrl('/tasks')->deleteUrl('/tasks/{id}'),
 
     // Changeable tasks: week scale (10 px a day), from Monday 2026-11-02.
     'gantt-edit' => Gantt::make('plan')->label('Plan')->today('2026-11-20')

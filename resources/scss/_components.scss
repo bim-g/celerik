@@ -2093,6 +2093,71 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   font-weight: 500;
 }
 
+// Summary tasks: rows indented by level; a summary's name is bold, after its button.
+@for $level from 2 through 6 {
+  .caelrik-gantt-table tr[data-level='#{$level}'] > th:first-child {
+    padding-inline-start: #{0.75 + ($level - 1) * 1.25}rem;
+  }
+}
+
+.caelrik-gantt-table tr.is-summary > th:first-child {
+  font-weight: 700;
+}
+
+// A task beside summaries has no button: its name starts where the summaries' names do
+// (after the chevron and the gap).
+.caelrik-gantt-table:has(.caelrik-gantt-toggle:not([hidden])) tr:not(.is-summary) > th:first-child {
+  .caelrik-gantt-name-text {
+    margin-inline-start: 1.5rem;
+  }
+}
+
+// A summary's button: its chevron and its name (put in it by the script).
+.caelrik-gantt-toggle {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.125rem 0.375rem 0.125rem 0;
+  margin-inline-start: -0.125rem;
+  border: 0;
+  border-radius: var(--bs-border-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+
+  .caelrik-icon {
+    flex: none;
+    width: 1.25rem;
+    transition: transform 0.15s;
+  }
+
+  .caelrik-gantt-name-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &[aria-expanded='false'] .caelrik-icon {
+    transform: rotate(-90deg);
+  }
+
+  &:hover {
+    background-color: var(--bs-tertiary-bg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-focus-ring-color, var(--bs-primary));
+    outline-offset: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caelrik-gantt-toggle .caelrik-icon {
+    transition: none;
+  }
+}
+
 .caelrik-gantt-table .caelrik-gantt-timeline {
   padding: 0;
   border-inline-start: var(--bs-border-width) solid var(--bs-border-color);
@@ -2126,8 +2191,15 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   stroke-width: 2;
 }
 
-// A bar: a light fill with a border in its color (3:1), the done part filled.
+// A bar: a light fill with a border in its color (3:1), the done part filled. A summary: a
+// thin bar in its color, with a tick at each end.
 @each $color in primary, secondary, success, danger, warning, info {
+  .caelrik-gantt-summary.caelrik-gantt-#{$color},
+  .caelrik-gantt-summary-start.caelrik-gantt-#{$color},
+  .caelrik-gantt-summary-end.caelrik-gantt-#{$color} {
+    fill: var(--bs-#{$color}-text-emphasis);
+  }
+
   .caelrik-gantt-bar.caelrik-gantt-#{$color} {
     fill: var(--bs-#{$color}-bg-subtle);
     stroke: var(--bs-#{$color}-text-emphasis);
@@ -2244,8 +2316,12 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   border-top: var(--bs-border-width) solid var(--bs-border-color);
 }
 
-// The Add a task button, above the timeline.
+// Above the timeline: the Add a task button and the views.
 .caelrik-gantt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
   margin-bottom: 0.5rem;
 }
 
@@ -2270,7 +2346,10 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   }
 
   .caelrik-gantt-done[class],
-  .caelrik-gantt-milestone[class] {
+  .caelrik-gantt-milestone[class],
+  .caelrik-gantt-summary[class],
+  .caelrik-gantt-summary-start[class],
+  .caelrik-gantt-summary-end[class] {
     fill: CanvasText;
   }
 

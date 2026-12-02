@@ -121,7 +121,8 @@ final class GanttTest extends TestCase
      */
     public static function invalidConfigurations(): iterable
     {
-        yield 'scale' => [static fn () => Gantt::make()->scale('year')];
+        yield 'scale' => [static fn () => Gantt::make()->scale('decade')];
+        yield 'view' => [static fn () => Gantt::make()->views(['week', 'decade'])];
         yield 'date' => [static fn () => Gantt::make()->task('a', 'A', '2026-02-30', '2026-03-01')];
         yield 'date format' => [static fn () => Gantt::make()->task('a', 'A', '01/02/2026', '2026-03-01')];
         yield 'ends before' => [static fn () => Gantt::make()->task('a', 'A', '2026-03-02', '2026-03-01')];
@@ -131,6 +132,158 @@ final class GanttTest extends TestCase
         yield 'label' => [static fn () => Gantt::make()->labels(['nope' => 'x'])];
         yield 'update method' => [static fn () => Gantt::make()->updateUrl('/tasks/{id}', 'DELETE')];
         yield 'delete method' => [static fn () => Gantt::make()->deleteUrl('/tasks/{id}', 'PATCH')];
+    }
+
+    private function phases(): Gantt
+    {
+        return Gantt::make('plan')->label('Plan')->today('2026-11-20')
+            ->milestone('release', 'Release', '2026-11-30', depends: ['p1'])
+            ->summary('p1', 'Phase 1')
+            ->task('design', 'Design', '2026-11-02', '2026-11-11', progress: 100, parent: 'p1')
+            ->summary('build', 'Build', parent: 'p1', collapsed: true)
+            ->task('api', 'API', '2026-11-12', '2026-11-21', progress: 50, parent: 'build')
+            ->task('ui', 'UI', '2026-11-16', '2026-11-25', progress: 0, depends: ['api'], parent: 'build')
+            ->milestone('demo', 'Demo', '2026-11-26', parent: 'build');
+    }
+
+    public function testSummaryTasksSpanTheirTasksInTheOrderOfTheTree(): void
+    {
+        $html = $this->phases()->render();
+
+        // Rows in the order of the tree: Release was added first, at the top level.
+        preg_match_all('#<tr [^>]*data-task="([a-z0-9]+)"#', $html, $rows);
+        self::assertSame(['release', 'p1', 'design', 'build', 'api', 'ui', 'demo'], $rows[1]);
+        self::assertStringContainsString(
+            '<tr class="is-summary" id="plan-row-build" data-task="build" data-parent="p1" data-level="2" data-collapsed="true">',
+            $html,
+        );
+        self::assertStringContainsString('<tr id="plan-row-api" data-task="api" data-parent="build" data-level="3">', $html);
+
+        // Phase 1: Nov 2 to Nov 26 (Demo, a milestone, is its last day); 50% of its three tasks'
+        // 30 days (Design 100%, API 50%, UI 0%), the milestone aside. Build: 25%.
+        self::assertMatchesRegularExpression(
+            '#data-task="p1" data-level="1">.*?<time datetime="2026-11-02">.*?<time datetime="2026-11-26">.*?<td>50%</td>#s',
+            $html,
+        );
+        self::assertMatchesRegularExpression('#data-task="build" .*?<td>25%</td>#s', $html);
+        // A thin bar with a tick at each end, in the summary's color (secondary by default).
+        self::assertStringContainsString(
+            '<rect class="caelrik-gantt-summary caelrik-gantt-secondary" x="1" y="8" width="248" height="6" data-task="p1"></rect>'
+            . '<polygon class="caelrik-gantt-summary-start caelrik-gantt-secondary" points="1,8 8,8 1,20"></polygon>'
+            . '<polygon class="caelrik-gantt-summary-end caelrik-gantt-secondary" points="242,8 249,8 249,20"></polygon>',
+            $html,
+        );
+
+        // The button that opens and closes its rows: shown by the script; closed for Build.
+        self::assertStringContainsString(
+            '<button type="button" class="caelrik-gantt-toggle" aria-expanded="false" aria-controls="plan-row-api plan-row-ui'
+            . ' plan-row-demo" hidden>',
+            $html,
+        );
+        self::assertStringContainsString(
+            '</svg></button><span class="caelrik-gantt-name-text">Build</span>'
+            . '<span class="visually-hidden caelrik-gantt-in"> in Phase 1</span></th>',
+            $html,
+        );
+        // A task at the top level says nothing more.
+        self::assertStringContainsString(
+            '<th scope="row" class="caelrik-gantt-name"><span class="caelrik-gantt-name-text">Release</span></th>',
+            $html,
+        );
+    }
+
+    public function testASummaryIsNotChangedByItself(): void
+    {
+        $html = $this->phases()->updateUrl('/tasks/{id}')->createUrl('/tasks')->render();
+
+        self::assertStringNotContainsString('launch-change-p1', $html);
+        self::assertStringNotContainsString('plan-change-p1"', $html);
+        self::assertMatchesRegularExpression('#data-task="p1" data-level="1" data-name="Phase 1">#', $html);
+        self::assertStringNotContainsString('data-task="p1" data-level="1" data-name="Phase 1" data-progress', $html);
+        self::assertStringContainsString('plan-change-design', $html);
+        // The Add form: under no summary, or one of them (indented by level).
+        self::assertStringContainsString(
+            '<select class="form-select form-select-sm" id="plan-add-parent" name="parent"><option value="">None</option>'
+            . "<option value=\"p1\">Phase 1</option><option value=\"build\">\u{2003}Build</option></select>",
+            $html,
+        );
+        self::assertSame('build', $this->phases()->newTask(['name' => 'Tests', 'start' => '2026-11-20', 'parent' => 'build'])->parent);
+        self::assertNull($this->phases()->newTask(['name' => 'Tests', 'start' => '2026-11-20', 'parent' => ''])->parent);
+    }
+
+    public function testATreeMustHoldTogether(): void
+    {
+        $cases = [
+            'empty summary' => static fn () => Gantt::make('x')->label('X')->summary('s', 'S')
+                ->task('a', 'A', '2026-01-01', '2026-01-02'),
+            'parent is a task' => static fn () => Gantt::make('x')->label('X')
+                ->task('a', 'A', '2026-01-01', '2026-01-02')->task('b', 'B', '2026-01-01', '2026-01-02', parent: 'a'),
+            'unknown parent' => static fn () => Gantt::make('x')->label('X')
+                ->task('a', 'A', '2026-01-01', '2026-01-02', parent: 'nope'),
+            'inside itself' => static fn () => Gantt::make('x')->label('X')->summary('s', 'S', parent: 't')
+                ->summary('t', 'T', parent: 's')->task('a', 'A', '2026-01-01', '2026-01-02', parent: 's'),
+        ];
+        foreach ($cases as $case => $gantt) {
+            try {
+                $gantt()->render();
+                self::fail('Rendered: ' . $case);
+            } catch (LogicException) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testViewsSwitchTheScaleInThePage(): void
+    {
+        $gantt = $this->launch()->scale('month')->views(['year', 'week', 'month']);
+        $html = $gantt->render();
+
+        // In the order of the scales; shown by the script, the current one pressed.
+        self::assertStringContainsString(
+            '<div class="caelrik-gantt-toolbar"><div class="btn-group btn-group-sm caelrik-gantt-views" role="group"'
+            . ' aria-label="View" hidden>'
+            . '<button type="button" class="btn btn-outline-secondary caelrik-action-button" aria-pressed="false"'
+            . ' data-scale="week">Week</button>'
+            . '<button type="button" class="btn btn-outline-secondary caelrik-action-button" aria-pressed="true"'
+            . ' data-scale="month">Month</button>'
+            . '<button type="button" class="btn btn-outline-secondary caelrik-action-button" aria-pressed="false"'
+            . ' data-scale="year">Year</button></div></div>',
+            $html,
+        );
+        // What the script draws with: each scale's width of a day, today, the first scale.
+        self::assertSame([
+            'from' => '2026-11-01',
+            'days' => 30,
+            'dayWidth' => 3,
+            'scale' => 'month',
+            'dayWidths' => ['day' => 28, 'week' => 10, 'month' => 3, 'year' => 1],
+            'today' => '2026-11-20',
+            'dateFormat' => 'M j, Y',
+        ], $gantt->toArray());
+
+        // One view is no switch; a chart without views or changes gives the script nothing.
+        self::assertStringNotContainsString('caelrik-gantt-views', $this->launch()->views(['week'])->render());
+        self::assertSame([], $this->launch()->views(['week'])->toArray());
+    }
+
+    public function testTheYearScaleShowsWholeYearsByMonth(): void
+    {
+        $html = $this->launch()->scale('year')->render();
+
+        self::assertStringContainsString('class="caelrik-gantt caelrik-gantt-year"', $html);
+        // 2026 at 1 px a day: 365 px, Jan 1 to Dec 31; the months' names and lines.
+        self::assertStringContainsString('<svg class="caelrik-gantt-scale" width="365" height="40"', $html);
+        self::assertStringContainsString('<text x="4" y="15">2026</text><text x="4" y="33">Jan</text>', $html);
+        self::assertStringContainsString('<text x="308" y="33">Nov</text>', $html);
+        self::assertStringContainsString('<line class="caelrik-gantt-grid" x1="304" y1="0" x2="304" y2="28"></line>', $html);
+        // Design: Nov 2 (day 305) to Nov 13, 12 px less its margins.
+        self::assertStringContainsString('x="306" y="6" width="10" height="16" rx="3" data-task="design"', $html);
+    }
+
+    public function testViewsMustIncludeTheScale(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->launch()->scale('day')->views(['week', 'month'])->render();
     }
 
     public function testAChartWithoutUpdateUrlHasNothingToChange(): void
