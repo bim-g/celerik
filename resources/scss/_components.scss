@@ -2310,8 +2310,10 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   stroke-width: 1.5;
 }
 
-// The Change form's Depends on: a list that scrolls when the chart has many tasks.
+// The Change form's Depends on: a list that scrolls when the chart has many tasks, under
+// its legend (which Bootstrap floats).
 .caelrik-gantt-depends-list {
+  clear: both;
   max-height: 9rem;
   overflow-y: auto;
 }

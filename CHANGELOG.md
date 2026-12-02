@@ -38,6 +38,7 @@ Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types
 
 ### Fixed
 
+- **Gantt**: the Change form's Depends on list was empty to the eye: its tasks were squeezed to no width beside the legend (Bootstrap floats a legend and clears only the element after it, here a hidden field). The list now follows the legend and clears it.
 - **Modal**: the body of a `scrollable()` modal is in the Tab order (`tabindex="0"`), so the arrow keys scroll it without a mouse (WCAG 2.1.1).
 - **Chart**: a chart without a fixed height no longer overflows a narrow column (it was at least twice as wide as its minimum height).
 

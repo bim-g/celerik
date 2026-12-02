@@ -371,6 +371,15 @@ test.describe('gantt dependencies', () => {
     const dialog = page.getByRole('dialog', { name: 'Change Release' });
     const group = dialog.getByRole('group', { name: 'Depends on' });
     await expect(group.getByRole('checkbox', { name: 'Testing' })).toBeChecked();
+    // Every task it may depend on is shown, under the legend, at its width (not squeezed).
+    for (const name of ['Design', 'Build', 'Testing']) {
+      await expect(group.getByRole('checkbox', { name })).toBeVisible();
+      await expect(group.getByText(name, { exact: true })).toBeVisible();
+    }
+    const list = await dialog.locator('.caelrik-gantt-depends-list').boundingBox();
+    const legend = await dialog.locator('.caelrik-gantt-depends legend').boundingBox();
+    expect(list.width).toBeGreaterThan(legend.width - 2);
+    expect(list.y).toBeGreaterThanOrEqual(legend.y + legend.height);
     await group.getByRole('checkbox', { name: 'Testing' }).focus();
     await page.keyboard.press('Space');
     await dialog.getByRole('button', { name: 'Save' }).click();
