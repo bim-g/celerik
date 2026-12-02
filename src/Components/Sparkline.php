@@ -10,10 +10,10 @@ use InvalidArgumentException;
 use LogicException;
 
 /**
- * A sparkline: a small chart drawn by PHP as an SVG (no JavaScript, no inline styles), the
- * size of a word, for text, table cells and record views. It is an image named after its
- * values' range ("Revenue, last 7 values: from 8 to 16, lowest 8, highest 16."), or
- * decorative() when the values are written next to it.
+ * A sparkline: a small chart drawn by ECharts, the size of a word, for text, table cells and
+ * record views; hovering it shows each value. It is an image named after its values' range
+ * ("Revenue, last 7 values: from 8 to 16, lowest 8, highest 16."), or decorative() when the
+ * values are written next to it. Caelrik.updateChart(id, [values]) gives it new values.
  *
  *     Sparkline::make()->label('Revenue')->values([8, 9, 12, 11, 14, 13, 16])->type('area')->markLast();
  */
@@ -25,10 +25,6 @@ final class Sparkline extends Component
     public const LABELS = [
         'name' => '{label}, last {count} values: from {first} to {last}, lowest {min}, highest {max}.',
     ];
-
-    // The drawing's units: 4 wide for 1 high, the shape of every size.
-    private const WIDTH = 100;
-    private const HEIGHT = 25;
 
     private string $label = '';
     private string $type = 'line';
@@ -144,7 +140,13 @@ final class Sparkline extends Component
 
     public function toArray(): array
     {
-        return [];
+        return array_filter([
+            'values' => $this->values,
+            'type' => $this->type,
+            'markLast' => $this->markLast ?: null,
+            'label' => $this->decorative ? null : $this->label,
+            'name' => $this->decorative ? null : $this->labels['name'],
+        ], static fn (mixed $value): bool => $value !== null);
     }
 
     public function render(): string
@@ -156,49 +158,17 @@ final class Sparkline extends Component
             throw new LogicException('A sparkline needs a label, or decorative() next to its written values.');
         }
 
-        if ($this->type === 'bar') {
-            $shapes = $this->bars();
-        } else {
-            $points = self::points($this->values, self::WIDTH, self::HEIGHT);
-            $line = implode(' ', $points);
-            $shapes = $this->type === 'area'
-                ? Html::tag('polygon', [
-                    'class' => 'caelrik-sparkline-area',
-                    'points' => '0,' . self::HEIGHT . ' ' . $line . ' ' . self::WIDTH . ',' . self::HEIGHT,
-                ], '')
-                : '';
-            $shapes .= Html::tag('polyline', [
-                'class' => 'caelrik-sparkline-line',
-                'points' => $line,
-                'fill' => 'none',
-            ], '');
-            if ($this->markLast) {
-                [$x, $y] = explode(',', $points[count($points) - 1]);
-                $shapes .= Html::tag('circle', [
-                    'class' => 'caelrik-sparkline-dot',
-                    'cx' => $x,
-                    'cy' => $y,
-                    'r' => '2.5',
-                ], '');
-            }
-        }
-
-        return Html::tag('svg', array_merge($this->attributes, [
-            'id' => $this->id,
-            'class' => Html::classes([
-                'caelrik-sparkline',
-                'caelrik-sparkline-' . $this->size,
-                'caelrik-sparkline-' . $this->color,
-                ...$this->classes,
-            ]),
-            'viewBox' => '0 0 ' . self::WIDTH . ' ' . self::HEIGHT,
+        return Html::tag('span', array_merge($this->rootAttributes([
+            'caelrik-sparkline',
+            'caelrik-sparkline-' . $this->size,
+            'caelrik-sparkline-' . $this->color,
+        ]), [
             'role' => $this->decorative ? null : 'img',
             'aria-label' => $this->decorative
                 ? null
                 : self::describe($this->labels['name'], $this->label, $this->values),
             'aria-hidden' => $this->decorative ? 'true' : null,
-            'focusable' => 'false',
-        ]), $shapes);
+        ]), Html::tag('span', ['class' => 'caelrik-sparkline-chart', 'aria-hidden' => 'true'], ''));
     }
 
     /**
@@ -258,34 +228,6 @@ final class Sparkline extends Component
         }
 
         return array_map('floatval', array_values($values));
-    }
-
-    /**
-     * Bars from zero (up for positive values, down for negative ones), with a gap between them.
-     */
-    private function bars(): string
-    {
-        $low = min(0.0, min($this->values));
-        $high = max(0.0, max($this->values));
-        $range = $high - $low ?: 1.0;
-        $scale = static fn (float $value): float => self::HEIGHT - ($value - $low) / $range * self::HEIGHT;
-        $zero = $scale(0.0);
-        $slot = self::WIDTH / count($this->values);
-        $bars = '';
-        foreach ($this->values as $index => $value) {
-            $top = min($zero, $scale($value));
-            // A zero still shows as a thin bar.
-            $height = max(1.0, abs($scale($value) - $zero));
-            $bars .= Html::tag('rect', [
-                'class' => 'caelrik-sparkline-bar' . ($value < 0 ? ' is-negative' : ''),
-                'x' => self::coordinate($index * $slot + $slot * 0.15),
-                'y' => self::coordinate($value < 0 ? $zero : min($top, $zero - $height)),
-                'width' => self::coordinate($slot * 0.7),
-                'height' => self::coordinate($height),
-            ], '');
-        }
-
-        return $bars;
     }
 
     private static function number(float $value): string

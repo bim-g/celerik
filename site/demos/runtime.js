@@ -32,10 +32,19 @@
 (function () {
   var send = window.fetch.bind(window);
   var liveValue = 42;
+  var gaugeValues = {};
   window.fetch = function (resource, init) {
     var url = new URL(typeof resource === 'string' ? resource : resource.url, window.location.href);
     if (url.pathname.indexOf('/demo-api/') === -1) {
       return send(resource, init);
+    }
+    // A live gauge (Gauge::url()->refresh()): {"value": 81}, a value of its own that moves a little.
+    if (url.pathname.indexOf('/demo-api/gauge/') !== -1) {
+      var name = url.pathname.split('/').pop();
+      gaugeValues[name] = Math.max(5, Math.min(98, (gaugeValues[name] || 60) + Math.round((Math.random() - 0.5) * 24)));
+      return Promise.resolve(new Response(JSON.stringify({ value: gaugeValues[name] }), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      }));
     }
     // A live chart (Chart::url()->refresh()): a value that moves a little each time.
     if (url.pathname.indexOf('/demo-api/chart/') !== -1) {

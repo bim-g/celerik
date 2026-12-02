@@ -1768,15 +1768,19 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   }
 }
 
-// Sparkline (Components\Sparkline): the size of a word, 4 wide for 1 high.
+// Sparkline (Components\Sparkline), drawn by ECharts: the size of a word, 4 wide for 1 high.
 .caelrik-sparkline {
   --caelrik-sparkline-color: var(--bs-primary-text-emphasis);
   display: inline-block;
   width: 6em;
   height: 1.5em;
-  overflow: visible;
-  color: var(--caelrik-sparkline-color);
   vertical-align: middle;
+}
+
+.caelrik-sparkline-chart {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .caelrik-sparkline-sm {
@@ -1796,35 +1800,17 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   }
 }
 
-.caelrik-sparkline-line {
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.caelrik-sparkline-area {
-  fill: currentColor;
-  opacity: 0.15;
-}
-
-.caelrik-sparkline-dot,
-.caelrik-sparkline-bar {
-  fill: currentColor;
-}
-
-// Negative bars are lighter as well as below the line.
-.caelrik-sparkline-bar.is-negative {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-
-// Gauge (Components\Gauge): a meter drawn as a semicircle or a bar.
+// Gauge (Components\Gauge), drawn by ECharts in its meter: a dial with a needle, or a bar.
+// Colors keep 3:1 against the page and the track (warning and info use darker shades).
 .caelrik-gauge {
   --caelrik-gauge-track: var(--bs-secondary-bg);
+  --caelrik-gauge-target: var(--bs-emphasis-color);
+  --caelrik-gauge-primary: var(--bs-primary);
+  --caelrik-gauge-secondary: var(--bs-secondary-color);
+  --caelrik-gauge-success: var(--bs-success);
+  --caelrik-gauge-danger: var(--bs-danger);
+  --caelrik-gauge-warning: var(--bs-warning-text-emphasis);
+  --caelrik-gauge-info: var(--bs-info-text-emphasis);
   margin-bottom: 1rem;
 }
 
@@ -1834,6 +1820,10 @@ html:not(.caelrik-js) .caelrik-chip-remove {
 }
 
 .caelrik-gauge-reading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  align-items: baseline;
   margin: 0;
   line-height: 1.2;
 }
@@ -1848,83 +1838,16 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   font-size: 0.875em;
 }
 
-.caelrik-gauge-scale {
-  display: flex;
-  justify-content: space-between;
-  margin: 0.125rem 0 0;
-  color: var(--bs-secondary-color);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.caelrik-gauge-svg {
-  display: block;
-  width: 100%;
-  overflow: visible;
-}
-
-.caelrik-gauge-track {
-  fill: none;
-  stroke: var(--caelrik-gauge-track);
-}
-
-.caelrik-gauge-range,
-.caelrik-gauge-fill {
-  fill: none;
-}
-
-.caelrik-gauge-target {
-  stroke: var(--bs-emphasis-color);
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
-// Colors keep 3:1 against the page and the track (warning and info use darker shades).
-@each $color, $value in (
-  'primary': var(--bs-primary),
-  'secondary': var(--bs-secondary-color),
-  'success': var(--bs-success),
-  'danger': var(--bs-danger),
-  'warning': var(--bs-warning-text-emphasis),
-  'info': var(--bs-info-text-emphasis)
-) {
-  .caelrik-gauge-#{$color} {
-    stroke: $value;
-  }
-
-  .caelrik-gauge-linear .caelrik-gauge-#{$color} {
-    fill: $value;
-    stroke: none;
-  }
-}
-
-// The semicircle: the value in its middle, the scale's ends under its ends.
+// The dial: 10 wide for 7 high, the value written in it under the needle.
 .caelrik-gauge-arc {
-  width: 9rem;
+  width: 11rem;
   max-width: 100%;
   text-align: center;
 
-  &.caelrik-gauge-sm { width: 6rem; }
-  &.caelrik-gauge-lg { width: 13rem; }
-
-  .caelrik-gauge-body {
-    position: relative;
-  }
-
-  .caelrik-gauge-track,
-  .caelrik-gauge-fill {
-    stroke-width: 10;
-  }
-
-  .caelrik-gauge-range {
-    stroke-width: 3;
-  }
+  &.caelrik-gauge-sm { width: 8rem; }
+  &.caelrik-gauge-lg { width: 15rem; }
 
   .caelrik-gauge-reading {
-    position: absolute;
-    inset-inline: 0;
-    bottom: 0;
-    display: flex;
     flex-direction: column;
     align-items: center;
   }
@@ -1933,14 +1856,15 @@ html:not(.caelrik-js) .caelrik-chip-remove {
     font-size: 1.25rem;
   }
 
-  &.caelrik-gauge-sm .caelrik-gauge-value { font-size: 0.875rem; }
-  &.caelrik-gauge-lg .caelrik-gauge-value { font-size: 1.75rem; }
+  // Without JavaScript the dial is its written value; drawn, ECharts writes it.
+  .caelrik-gauge-chart {
+    display: none;
+    aspect-ratio: 10 / 7;
+  }
 
-  // The band's name stays, smaller: it is the sign that is not a color.
-  &.caelrik-gauge-sm .caelrik-gauge-band { font-size: 0.6875rem; }
-
-  .caelrik-gauge-scale {
-    padding-inline: 0.25rem;
+  &.is-drawn {
+    .caelrik-gauge-chart { display: block; }
+    .caelrik-gauge-reading { display: none; }
   }
 }
 
@@ -1958,59 +1882,14 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   .caelrik-gauge-label {
     margin: 0;
   }
-
-  .caelrik-gauge-svg {
-    height: 0.75rem;
-  }
-
-  &.caelrik-gauge-sm .caelrik-gauge-svg { height: 0.5rem; }
-  &.caelrik-gauge-lg .caelrik-gauge-svg { height: 1.125rem; }
-
-  .caelrik-gauge-track {
-    fill: var(--caelrik-gauge-track);
-    stroke: none;
-  }
 }
 
+// System colors: the drawing keeps its own, in a frame.
 @media (forced-colors: active) {
+  .caelrik-gauge-chart,
   .caelrik-sparkline {
-    color: CanvasText !important;
-  }
-
-  .caelrik-sparkline-area {
-    display: none;
-  }
-
-  .caelrik-gauge-svg {
     forced-color-adjust: none;
-  }
-
-  .caelrik-gauge-track {
-    stroke: GrayText;
-  }
-
-  .caelrik-gauge-linear .caelrik-gauge-track {
-    fill: GrayText;
-  }
-
-  .caelrik-gauge-fill {
-    stroke: Highlight;
-  }
-
-  .caelrik-gauge-linear .caelrik-gauge-fill {
-    fill: Highlight;
-  }
-
-  .caelrik-gauge-range {
-    stroke: CanvasText;
-  }
-
-  .caelrik-gauge-linear .caelrik-gauge-range {
-    fill: CanvasText;
-  }
-
-  .caelrik-gauge-target {
-    stroke: CanvasText;
+    border: 1px solid CanvasText;
   }
 }
 

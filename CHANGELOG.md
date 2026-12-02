@@ -25,6 +25,7 @@ Charts are now drawn by **Apache ECharts** instead of Chart.js: more chart types
 
 ### Changed
 
+- **Gauges and sparklines are drawn by ECharts**, no longer by PHP as SVG. `Gauge` and `Sparkline` keep their methods, their meter and image names, and their texts. A gauge is a dial with a needle (or a bar with `linear()`) whose number moves to each new value; without JavaScript its value and band are written. Gauges are live with `url()` (an endpoint answering `{"value": 81}`) and `refresh($seconds)`, or `Caelrik.updateChart('cpu', 81)`; sparklines show each value on hover and take new values with `Caelrik.updateChart('visits', [3, 5, 4])`. The markup changed: the `caelrik-gauge-svg`, `-track`, `-fill`, `-range`, `-target`, `-scale` and `-body` classes and the sparkline's SVG shapes are gone. `Stat::sparkline()` is still drawn by PHP.
 - **Chart is drawn by Apache ECharts** (Apache-2.0) instead of Chart.js. The chart is a `<div class="caelrik-chart__surface" role="img">` with an SVG inside, instead of a `<canvas>`; it keeps its data table, its patterns without color and its reduced motion, and its tooltip works under a strict CSP. Rewrite the Chart.js options you pass:
 
   | Before | After |

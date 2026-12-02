@@ -43,6 +43,8 @@ register('splitbutton', async (element) => (await import('./menu.js')).initMenuB
 register('toolbar', async (element) => (await import('./menu.js')).initToolbar(element));
 register('contextmenu', async (element, options) => (await import('./menu.js')).initContextMenu(element, options));
 register('chart', async (element, options) => (await import('./chart.js')).initChart(element, options));
+register('gauge', async (element, options) => (await import('./gauge.js')).initGauge(element, options));
+register('sparkline', async (element, options) => (await import('./sparkline.js')).initSparkline(element, options));
 register('form', async (element, options) => (await import('./form.js')).initForm(element, options));
 register('scheduler', async (element, options) => (await import('./scheduler.js')).initScheduler(element, options));
 register('modal', async (element, options) => (await import('./modal.js')).initModal(element, options));
@@ -76,8 +78,9 @@ document.addEventListener('submit', (event) => {
   }
 });
 
-// Gives a chart new data, e.g. from a WebSocket: Caelrik.updateChart('cpu', {labels: ['CPU'],
-// datasets: [{label: 'Load', data: [81]}]}). It moves to it, and its data table follows.
+// Gives a chart new data, e.g. from a WebSocket: Caelrik.updateChart('sales', {labels: [...],
+// datasets: [{label: 'Sales', data: [...]}]}); its data table follows. A gauge takes a value
+// (Caelrik.updateChart('cpu', 81)), a sparkline its values (Caelrik.updateChart('visits', [3, 5, 4])).
 function updateChart(target, data) {
   const element = typeof target === 'string' ? document.getElementById(target) : target;
   element?.dispatchEvent(new CustomEvent('caelrik:data', { detail: data }));

@@ -555,6 +555,13 @@ if ($path === '/gantt') {
     exit;
 }
 
+// A gauge's value from its endpoint (gauge-page.php).
+if ($path === '/gauges/load') {
+    header('Content-Type: application/json');
+    echo json_encode(['value' => 95]);
+    exit;
+}
+
 if ($path === '/gauges') {
     require __DIR__ . '/gauge-page.php';
     exit;

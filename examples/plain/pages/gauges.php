@@ -1,9 +1,10 @@
 <?php
 
 /**
- * Gauges and sparklines, as on a monitoring screen: a gauge per server figure with its bands,
- * the quarter's goals as bars with a target, and a table of weekly figures with a small chart
- * beside each number. All drawn in PHP, as SVG.
+ * Gauges and sparklines, as on a monitoring screen: a live gauge per server figure with its
+ * bands (loaded again every few seconds from /gauges/{figure}.json, in index.php), the
+ * quarter's goals as bars with a target, and a table of weekly figures with a small chart
+ * beside each number. All drawn by ECharts.
  */
 
 declare(strict_types=1);
@@ -21,17 +22,20 @@ $load = static fn (Gauge $gauge): Gauge => $gauge
     ->band(85, 100, 'danger', 'Critical');
 
 $servers = [
-    'CPU' => [$load(Gauge::make('gauge-cpu')->label('CPU')->value(72)->target(90)), 'Alert above 90%'],
-    'Memory' => [$load(Gauge::make('gauge-memory')->label('Memory')->value(41)), '6.6 GB of 16 GB'],
-    'Disk' => [$load(Gauge::make('gauge-disk')->label('Disk')->value(93)), 'Clean up the logs'],
+    'CPU' => [$load(Gauge::make('gauge-cpu')->label('CPU')->value(72)->target(90)), 'Alert above 90%', 'cpu'],
+    'Memory' => [$load(Gauge::make('gauge-memory')->label('Memory')->value(41)), 'Of 16 GB', 'memory'],
+    'Disk' => [$load(Gauge::make('gauge-disk')->label('Disk')->value(93)), 'Clean up the logs', 'disk'],
     'Response time' => [
         Gauge::make('gauge-latency')->label('Response time')->value(180)->range(0, 500)->format('{value} ms')
             ->color('info'),
-        'Average of the last hour',
+        'Average of the last minute',
+        'latency',
     ],
 ];
 $serverCards = '';
-foreach ($servers as $name => [$gauge, $note]) {
+foreach ($servers as $name => [$gauge, $note, $figure]) {
+    // Live: the gauge loads its figure again every 3 seconds.
+    $gauge->url('/gauges/' . $figure . '.json')->refresh(3);
     $serverCards .= Html::tag('div', ['class' => 'col-sm-6 col-xl-3'], (string) Card::make('card-' . $gauge->getId())
         ->addClass('h-100 text-center')
         ->body(Html::raw(Html::tag('div', ['class' => 'd-flex justify-content-center'], (string) $gauge)
@@ -74,8 +78,8 @@ $table = Html::tag('table', ['class' => 'table align-middle mb-0'], Html::tag(
 ) . Html::tag('tbody', [], $rows));
 
 return [
-    'lead' => 'Arcs and bars for a value in a range, with colored bands and a target, and small charts beside '
-        . 'a number. Drawn in PHP, as SVG: they show without JavaScript.',
+    'lead' => 'Dials and bars for a value in a range, with colored bands and a target, and small charts beside '
+        . 'a number, drawn by ECharts. The server gauges are live: they load their figure every 3 seconds.',
     'content' => Html::raw(
         Html::tag('h2', ['class' => 'example-section-title mt-0'], 'Servers')
         . Html::tag('div', ['class' => 'row g-4'], $serverCards)

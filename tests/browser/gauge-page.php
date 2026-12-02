@@ -32,6 +32,7 @@ $bands = static fn (Gauge $gauge): Gauge => $gauge
         <?= $bands(Gauge::make('memory')->label('Memory')->value(41)->format('{value}%')->size('lg')) ?>
         <?= $bands(Gauge::make('disk')->label('Disk')->value(93)->format('{value}%')->size('sm')) ?>
         <?= Gauge::make('speed')->label('Response time')->value(180)->range(0, 500)->format('{value} ms')->color('info') ?>
+        <?= $bands(Gauge::make('load')->label('Load')->value(30)->format('{value}%')->url('/gauges/load')->refresh(60)) ?>
     </div>
     <div class="row mt-3">
         <div class="col-md-6">

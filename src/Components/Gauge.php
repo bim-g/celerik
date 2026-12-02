@@ -10,9 +10,10 @@ use InvalidArgumentException;
 use LogicException;
 
 /**
- * A gauge: a value on a scale, as a semicircle (default) or a bar, drawn by PHP as an SVG (no
- * JavaScript, no inline styles). It is a meter (role="meter") named by its label, whose value
- * text gives the value, its band and the target ("72%, High, target 90%").
+ * A gauge: a value on a scale, as a dial with a needle (default) or a bar, drawn by ECharts. It
+ * is a meter (role="meter") named by its label, whose value text gives the value, its band and
+ * the target ("72%, High, target 90%"); without JavaScript, the value and its band are written.
+ * - url() and refresh(): live values from an endpoint; Caelrik.updateChart(id, 81) from a script.
  * - band(): colored ranges of the scale; the value takes its band's color, and the band's name
  *   is written next to the value, so the color is never the only sign.
  * - target(): a mark across the scale.
@@ -28,10 +29,6 @@ final class Gauge extends Component
     public const COLORS = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
     public const LABELS = ['target' => 'target {target}'];
 
-    // The semicircle: centered at (50, 50), its value arc on radius 38, its bands on radius 47.
-    private const ARC = 38;
-    private const BANDS = 47;
-
     private string $label = '';
     private ?float $value = null;
     private float $min = 0.0;
@@ -43,6 +40,8 @@ final class Gauge extends Component
     private string $size = 'md';
     private string $color = 'primary';
     private bool $scale = true;
+    private ?string $url = null;
+    private ?int $refresh = null;
 
     /** @var list<array{from: float, to: float, color: string, label: ?string}> */
     private array $bands = [];
@@ -135,7 +134,7 @@ final class Gauge extends Component
     }
 
     /**
-     * arc (a semicircle, default) or linear (a bar).
+     * arc (a dial with a needle, default) or linear (a bar).
      */
     public function shape(string $shape): self
     {
@@ -197,9 +196,48 @@ final class Gauge extends Component
         return $this;
     }
 
+    /**
+     * Loads the value from this endpoint, which answers `{"value": 81}`; with refresh(), again
+     * every few seconds. The value given here is the first one.
+     */
+    public function url(string $url): self
+    {
+        $this->url = $url;
+
+        return $this;
+    }
+
+    /**
+     * Loads the value again from url() every $seconds, not while the page is hidden.
+     */
+    public function refresh(int $seconds): self
+    {
+        if ($seconds < 1) {
+            throw new InvalidArgumentException('A gauge refreshes every second at most.');
+        }
+        $this->refresh = $seconds;
+
+        return $this;
+    }
+
     public function toArray(): array
     {
-        return [];
+        return array_filter([
+            'value' => $this->value,
+            'min' => $this->min,
+            'max' => $this->max,
+            'target' => $this->target,
+            'format' => $this->format,
+            'decimals' => $this->decimals,
+            'shape' => $this->shape,
+            'size' => $this->size,
+            'color' => $this->color,
+            'scale' => $this->scale,
+            'bands' => $this->bands,
+            'labels' => $this->labels,
+            'url' => $this->url,
+            'refresh' => $this->refresh,
+        ], static fn (mixed $value): bool => $value !== null && $value !== []);
     }
 
     public function render(): string
@@ -210,6 +248,9 @@ final class Gauge extends Component
         if ($this->value === null) {
             throw new LogicException(sprintf('Gauge "%s" needs a value.', $this->id));
         }
+        if ($this->refresh !== null && $this->url === null) {
+            throw new LogicException(sprintf('Gauge "%s": refresh() needs url().', $this->id));
+        }
         $band = null;
         foreach ($this->bands as $candidate) {
             if ($this->value >= $candidate['from'] && $this->value <= $candidate['to']) {
@@ -217,7 +258,6 @@ final class Gauge extends Component
                 break;
             }
         }
-        $color = $band['color'] ?? $this->color;
         $value = $this->text($this->value);
         $valueText = implode(', ', array_filter([
             $value,
@@ -227,6 +267,7 @@ final class Gauge extends Component
 
         $labelId = $this->id . '-label';
         $label = Html::tag('p', ['class' => 'caelrik-gauge-label', 'id' => $labelId], Html::escape($this->label));
+        // ECharts draws the gauge in the meter, which says it all to screen readers.
         $meter = Html::tag('div', [
             'class' => 'caelrik-gauge-meter',
             'role' => 'meter',
@@ -235,134 +276,29 @@ final class Gauge extends Component
             'aria-valuemax' => self::number($this->max),
             'aria-valuenow' => self::number($this->clamp($this->value)),
             'aria-valuetext' => $valueText,
-        ], $this->shape === 'arc' ? $this->arc($color) : $this->bar($color));
-        // The meter says all this to screen readers.
+        ], Html::tag('div', ['class' => 'caelrik-gauge-chart', 'aria-hidden' => 'true'], ''));
+        // The value and its band, written: what shows without JavaScript, and a bar's reading.
         $reading = Html::tag(
             'p',
             ['class' => 'caelrik-gauge-reading', 'aria-hidden' => 'true'],
             Html::tag('span', ['class' => 'caelrik-gauge-value'], Html::escape($value))
-            . (($band['label'] ?? null) === null
-                ? ''
-                : ' ' . Html::tag('span', ['class' => 'caelrik-gauge-band'], Html::escape($band['label']))),
+            . Html::tag('span', ['class' => 'caelrik-gauge-band'], Html::escape($band['label'] ?? '')),
         );
-        $scale = $this->scale
-            ? Html::tag(
-                'p',
-                ['class' => 'caelrik-gauge-scale', 'aria-hidden' => 'true'],
-                Html::tag('span', [], Html::escape($this->text($this->min)))
-                . Html::tag('span', [], Html::escape($this->text($this->max))),
-            )
-            : '';
 
         $inner = $this->shape === 'arc'
-            ? $label . Html::tag('div', ['class' => 'caelrik-gauge-body'], $meter . $reading) . $scale
-            : Html::tag('div', ['class' => 'caelrik-gauge-head'], $label . $reading) . $meter . $scale;
+            ? $label . $meter . $reading
+            : Html::tag('div', ['class' => 'caelrik-gauge-head'], $label . $reading) . $meter;
 
-        return Html::tag('div', array_merge($this->attributes, [
-            'id' => $this->id,
-            'class' => Html::classes([
-                'caelrik-gauge',
-                'caelrik-gauge-' . $this->shape,
-                'caelrik-gauge-' . $this->size,
-                ...$this->classes,
-            ]),
+        return Html::tag('div', $this->rootAttributes([
+            'caelrik-gauge',
+            'caelrik-gauge-' . $this->shape,
+            'caelrik-gauge-' . $this->size,
         ]), $inner);
-    }
-
-    private function arc(string $color): string
-    {
-        $svg = Html::tag('path', ['class' => 'caelrik-gauge-track', 'd' => self::arcPath(0.0, 1.0, self::ARC)], '');
-        foreach ($this->bands as $band) {
-            $svg .= Html::tag('path', [
-                'class' => 'caelrik-gauge-range caelrik-gauge-' . $band['color'],
-                'd' => self::arcPath($this->fraction($band['from']), $this->fraction($band['to']), self::BANDS),
-            ], '');
-        }
-        $fraction = $this->fraction((float) $this->value);
-        if ($fraction > 0) {
-            $svg .= Html::tag('path', [
-                'class' => 'caelrik-gauge-fill caelrik-gauge-' . $color,
-                'd' => self::arcPath(0.0, $fraction, self::ARC),
-            ], '');
-        }
-        if ($this->target !== null) {
-            [$x1, $y1] = self::point($this->fraction($this->target), self::ARC - 8);
-            [$x2, $y2] = self::point($this->fraction($this->target), self::BANDS + 2);
-            $svg .= Html::tag('line', [
-                'class' => 'caelrik-gauge-target',
-                'x1' => $x1,
-                'y1' => $y1,
-                'x2' => $x2,
-                'y2' => $y2,
-            ], '');
-        }
-
-        return Html::tag('svg', [
-            'class' => 'caelrik-gauge-svg',
-            'viewBox' => '0 0 100 52',
-            'aria-hidden' => 'true',
-            'focusable' => 'false',
-        ], $svg);
-    }
-
-    private function bar(string $color): string
-    {
-        $svg = Html::tag('rect', [
-            'class' => 'caelrik-gauge-track',
-            'x' => '0',
-            'y' => '4',
-            'width' => '100',
-            'height' => '6',
-        ], '');
-        foreach ($this->bands as $band) {
-            $from = $this->fraction($band['from']) * 100;
-            $svg .= Html::tag('rect', [
-                'class' => 'caelrik-gauge-range caelrik-gauge-' . $band['color'],
-                'x' => self::coordinate($from),
-                'y' => '0',
-                'width' => self::coordinate($this->fraction($band['to']) * 100 - $from),
-                'height' => '2',
-            ], '');
-        }
-        $fraction = $this->fraction((float) $this->value);
-        if ($fraction > 0) {
-            $svg .= Html::tag('rect', [
-                'class' => 'caelrik-gauge-fill caelrik-gauge-' . $color,
-                'x' => '0',
-                'y' => '4',
-                'width' => self::coordinate($fraction * 100),
-                'height' => '6',
-            ], '');
-        }
-        if ($this->target !== null) {
-            $x = self::coordinate($this->fraction($this->target) * 100);
-            $svg .= Html::tag('line', [
-                'class' => 'caelrik-gauge-target',
-                'x1' => $x,
-                'y1' => '0',
-                'x2' => $x,
-                'y2' => '12',
-                'vector-effect' => 'non-scaling-stroke',
-            ], '');
-        }
-
-        return Html::tag('svg', [
-            'class' => 'caelrik-gauge-svg',
-            'viewBox' => '0 0 100 12',
-            'preserveAspectRatio' => 'none',
-            'aria-hidden' => 'true',
-            'focusable' => 'false',
-        ], $svg);
     }
 
     private function clamp(float $value): float
     {
         return max($this->min, min($this->max, $value));
-    }
-
-    private function fraction(float $value): float
-    {
-        return ($this->clamp($value) - $this->min) / ($this->max - $this->min);
     }
 
     private function text(float $value): string
@@ -372,27 +308,6 @@ final class Gauge extends Component
             : number_format($value, $this->decimals, '.', ',');
 
         return strtr($this->format, ['{value}' => $number]);
-    }
-
-    /**
-     * The arc from one fraction of the semicircle to another (0 is the left end, 1 the right).
-     */
-    private static function arcPath(float $from, float $to, int $radius): string
-    {
-        [$x1, $y1] = self::point($from, $radius);
-        [$x2, $y2] = self::point($to, $radius);
-
-        return sprintf('M%s %sA%d %d 0 0 1 %s %s', $x1, $y1, $radius, $radius, $x2, $y2);
-    }
-
-    /**
-     * @return array{string, string}
-     */
-    private static function point(float $fraction, int $radius): array
-    {
-        $angle = M_PI * (1 - $fraction);
-
-        return [self::coordinate(50 + $radius * cos($angle)), self::coordinate(50 - $radius * sin($angle))];
     }
 
     private static function checkColor(string $color): string
@@ -409,12 +324,5 @@ final class Gauge extends Component
         $text = number_format($value, 2, '.', $thousands ? ',' : '');
 
         return str_contains($text, '.') ? rtrim(rtrim($text, '0'), '.') : $text;
-    }
-
-    private static function coordinate(float $value): string
-    {
-        $text = rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
-
-        return $text === '-0' ? '0' : $text;
     }
 }
