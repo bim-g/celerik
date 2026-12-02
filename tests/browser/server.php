@@ -535,6 +535,21 @@ if (preg_match('#^/gantt/tasks(?:/([a-z0-9-]+))?$#', $path, $match) === 1 && ($_
     exit;
 }
 
+// A value that changes at each call (live-chart-page.php): 20, 30, ... 90, then 20 again.
+if ($path === '/live-chart/cpu') {
+    $file = sys_get_temp_dir() . '/caelrik-live-chart-' . getmypid();
+    $count = (int) @file_get_contents($file);
+    file_put_contents($file, (string) ($count + 1));
+    header('Content-Type: application/json');
+    echo json_encode(['data' => ['labels' => ['CPU'], 'datasets' => [['label' => 'Load', 'data' => [20 + ($count % 8) * 10]]]]]);
+    exit;
+}
+
+if ($path === '/live-chart') {
+    require __DIR__ . '/live-chart-page.php';
+    exit;
+}
+
 if ($path === '/gantt') {
     require __DIR__ . '/gantt-page.php';
     exit;

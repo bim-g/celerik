@@ -24,6 +24,7 @@ return [
     // Charts
     'chart' => ['Chart', 'bar-chart-line', 'Charts', 'chart#data'],
     'chart-more' => ['Chart options', 'sliders', 'Charts', 'chart#more-chart-types'],
+    'chart-gauge' => ['Live gauge', 'speedometer2', 'Charts', 'chart#gauges-and-live-data'],
     'stats' => ['Stats and tiles', 'graph-up-arrow', 'Charts', 'stats'],
     'gauge' => ['Gauges, sparklines', 'speedometer', 'Charts', 'gauge'],
     'diagram' => ['Diagram', 'bezier2', 'Charts', 'diagram'],

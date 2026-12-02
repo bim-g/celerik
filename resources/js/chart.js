@@ -13,7 +13,7 @@ import { LabelLayout } from 'echarts/features';
 import { CanvasRenderer, SVGRenderer } from 'echarts/renderers';
 import themes from 'virtual:caelrik-chart-themes';
 import {
-  buildChartOption, chartShape, needsExtras, readChartTheme, renderDataTable,
+  buildChartOption, chartShape, needsExtras, readChartTheme, renderDataTable, withOwnOptions,
 } from './chart-config.js';
 import { colorMode, pickTheme, resolveTheme } from './chart-theme.js';
 import { prefersReducedMotion } from './core.js';
@@ -54,23 +54,45 @@ export async function initChart(element, options) {
     new ResizeObserver(() => chart.resize()).observe(container);
   }
 
+  // New data: the chart moves to it, and its data table says it.
+  let current = options.data;
+  const show = async (data) => {
+    const next = withOwnOptions(data, current);
+    const loaded = { ...options, data: next };
+    if (needsExtras(loaded)) {
+      await import('./chart-extras.js');
+    }
+    chart.setOption(buildChartOption(loaded, { reducedMotion, theme: pageTheme }), { replaceMerge: ['series'] });
+    renderDataTable(element, surface.getAttribute('aria-label') ?? '', next);
+    current = next;
+  };
+
+  // Caelrik.updateChart(id, data) sends it as an event: live figures from the page's own script.
+  element.addEventListener('caelrik:data', (event) => {
+    if (event.detail?.datasets) {
+      show(event.detail);
+    }
+  });
+
   if (options.url) {
-    fetch(options.url, { headers: { Accept: 'application/json' } })
+    const load = () => fetch(options.url, { headers: { Accept: 'application/json' } })
       .then((response) => {
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
         return response.json();
       })
-      .then(async (payload) => {
-        const loaded = { ...options, data: payload.data };
-        if (needsExtras(loaded)) {
-          await import('./chart-extras.js');
-        }
-        chart.setOption(buildChartOption(loaded, { reducedMotion, theme: pageTheme }), { replaceMerge: ['series'] });
-        renderDataTable(element, surface.getAttribute('aria-label') ?? '', payload.data);
-      })
+      .then((payload) => show(payload.data))
       .catch((error) => console.error(`Caelrik: failed to load chart #${element.id}`, error));
+    load();
+    // refresh(): again every few seconds, not while the page is hidden.
+    if (options.refresh) {
+      setInterval(() => {
+        if (!document.hidden && element.isConnected) {
+          load();
+        }
+      }, options.refresh * 1000);
+    }
   }
 
   return chart;

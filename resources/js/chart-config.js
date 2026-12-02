@@ -75,6 +75,27 @@ export function buildSeries(data, type, { patterns = false, theme = null } = {})
     }, own));
   }
 
+  // A gauge per dataset (side by side): its value on a dial, named by its label. The number
+  // moves to a new value (valueAnimation), unless the user asked for less motion.
+  if (type === 'gauge') {
+    const count = Math.max(1, datasets.length);
+    return datasets.map(({ label, data: values, ...own }, index) => deepMerge({
+      type: 'gauge',
+      name: label,
+      center: [`${Math.round(((index + 0.5) * 100) / count)}%`, '58%'],
+      radius: `${Math.round(Math.min(75, 95 / count))}%`,
+      progress: { show: true, width: 12 },
+      axisLine: { lineStyle: { width: 12, ...(theme?.grid ? { color: [[1, theme.grid]] } : {}) } },
+      axisTick: { show: false },
+      splitLine: { length: 8, ...(theme?.grid ? { lineStyle: { color: theme.grid } } : {}) },
+      axisLabel: { distance: 16, ...(theme?.text ? { color: theme.text } : {}) },
+      pointer: { width: 4 },
+      title: { offsetCenter: [0, '72%'], ...(theme?.text ? { color: theme.text } : {}) },
+      detail: { valueAnimation: true, fontSize: 20, offsetCenter: [0, '40%'], ...(theme?.title ? { color: theme.title } : {}) },
+      data: labels.map((name, position) => ({ name: String(name), value: values?.[position] ?? null })),
+    }, own));
+  }
+
   if (type === 'radar') {
     return [{
       type: 'radar',
@@ -225,6 +246,9 @@ const EXTRA_SERIES_PARTS = ['markLine', 'markPoint', 'markArea', 'universalTrans
 // series type or a component beyond Caelrik's chart types.
 export function needsExtras(options) {
   const raw = options.options ?? {};
+  if (options.type === 'gauge') {
+    return true;
+  }
   if (EXTRA_COMPONENTS.some((key) => raw[key] !== undefined)) {
     return true;
   }
@@ -236,6 +260,18 @@ export function needsExtras(options) {
     (typeof item.type === 'string' && !BASIC_SERIES.includes(item.type))
     || EXTRA_SERIES_PARTS.some((key) => item[key] !== undefined)
   ));
+}
+
+// New data for a chart (from url(), refresh() or Caelrik.updateChart()), with each dataset's
+// options from PHP (dataset()'s third argument) kept, by position.
+export function withOwnOptions(data, previous) {
+  const own = (previous?.datasets ?? []).map((dataset) => Object.fromEntries(
+    Object.entries(dataset).filter(([key]) => key !== 'label' && key !== 'data'),
+  ));
+  return {
+    ...data,
+    datasets: (data.datasets ?? []).map((dataset, index) => ({ ...own[index], ...dataset })),
+  };
 }
 
 // Text alternative for charts whose data arrives over HTTP (PHP renders it for embedded data),
@@ -273,5 +309,5 @@ export function renderDataTable(figure, caption, data) {
 // The container's shape for a chart without a fixed height: square for round charts, twice
 // as wide as high for the others.
 export function chartShape(type) {
-  return ['pie', 'doughnut', 'polarArea', 'radar'].includes(type) ? 'square' : 'wide';
+  return ['pie', 'doughnut', 'polarArea', 'radar', 'gauge'].includes(type) ? 'square' : 'wide';
 }

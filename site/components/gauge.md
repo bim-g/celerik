@@ -2,6 +2,8 @@
 
 A value on a scale, and small charts the size of a word. Both are SVGs drawn by PHP: no JavaScript, no inline styles.
 
+These gauges are drawn once, with the page. For a gauge that moves with live figures (a needle, new values every few seconds), use the [chart's gauge](./chart#gauges-and-live-data): ECharts draws it, and `refresh()` or `Caelrik.updateChart()` gives it new values.
+
 <Demo name="gauge" :min-height="640" />
 
 <<< @/demos/gauge.php
