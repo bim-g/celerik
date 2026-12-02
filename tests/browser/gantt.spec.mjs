@@ -159,6 +159,96 @@ test.describe('gantt changes', () => {
     await context.close();
   });
 
+  test('Add a task adds a row from the keyboard, which then changes as the others', async ({ page }) => {
+    await open(page);
+    const add = page.getByRole('button', { name: 'Add a task' });
+    await add.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Add a task' });
+    await dialog.getByLabel('Name').fill('Write the docs');
+    await dialog.getByLabel('Start').fill('2026-11-23');
+    await dialog.getByLabel('End').fill('2026-11-27');
+    await dialog.getByLabel('Name').press('Enter');
+    await expect(dialog).toBeHidden();
+    const row = table(page).getByRole('row', { name: /^Write the docs/ });
+    await expect(row.getByRole('cell').nth(0)).toHaveText('Nov 23, 2026');
+    await expect(page.getByRole('button', { name: 'Change Write the docs' })).toBeFocused();
+    await expect(status(page)).toHaveText('Write the docs added.');
+
+    await drag(page, '#plan .caelrik-gantt-bar[data-task="write-the-docs"]', 21);
+    await expect(row.getByRole('cell').nth(0)).toHaveText('Nov 25, 2026');
+    await expect(status(page)).toHaveText('Write the docs: Nov 25, 2026 to Nov 29, 2026.');
+
+    // A refused new task is not added, and its form stays open.
+    await add.click();
+    await dialog.getByLabel('Name').fill('Nope');
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(status(page)).toHaveText('There is already a task named Nope. The task could not be added.');
+    await expect(dialog).toBeVisible();
+  });
+
+  test('the Change form renames a task, and the tasks that wait for it say so', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Change Build' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Change Build' });
+    await dialog.getByLabel('Name').fill('Build the API');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(table(page).getByRole('rowheader', { name: 'Build the API' })).toBeVisible();
+    await expect(dates(page, 'Testing').nth(3)).toHaveText('Build the API');
+    await expect(page.getByRole('button', { name: 'Change Build the API' })).toBeFocused();
+  });
+
+  test('Delete asks first, then the row goes and Release no longer waits for it', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Change Testing' }).click();
+    await page.getByRole('button', { name: 'Delete Delete Testing' }).click();
+    const confirm = page.getByRole('alertdialog');
+    await expect(confirm).toContainText('Delete Testing? The tasks that wait for it will no longer depend on it.');
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+    await expect(table(page).getByRole('row', { name: /^Testing/ })).toHaveCount(0);
+    await expect(dates(page, 'Release').nth(3)).toHaveText('');
+    await expect(page.getByRole('button', { name: 'Change Release' })).toBeFocused();
+    await expect(status(page)).toHaveText('Testing deleted.');
+
+    // A refused deletion keeps the task.
+    await page.getByRole('button', { name: 'Change Release' }).click();
+    await page.getByRole('button', { name: 'Delete Delete Release' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+    await expect(status(page)).toHaveText('The release date is fixed. Release could not be deleted.');
+    await expect(table(page).getByRole('row', { name: /^Release/ })).toHaveCount(1);
+  });
+
+  test('without JavaScript a task is added and deleted as a page', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto('/gantt');
+    await page.getByRole('button', { name: 'Add a task' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a task' });
+    await dialog.getByLabel('Name').fill('Launch party');
+    await dialog.getByLabel('Milestone').check();
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page).toHaveURL(/\/gantt\?added=launch-party$/);
+
+    await page.getByRole('button', { name: 'Change Testing' }).click();
+    await page.getByRole('button', { name: 'Delete Delete Testing' }).click();
+    await expect(page).toHaveURL(/\/gantt\?deleted=qa$/);
+    await context.close();
+  });
+
+  for (const mode of MODES) {
+    test(`no axe-core violations with the Add form, then the confirmation, open (${mode})`, async ({ page }) => {
+      await open(page, { mode });
+      await page.getByRole('button', { name: 'Add a task' }).click();
+      await expect(page.getByRole('dialog', { name: 'Add a task' })).toBeVisible();
+      expect(await axeViolations(page, { include: 'body' })).toEqual([]);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Change Design' }).click();
+      await page.getByRole('button', { name: 'Delete Delete Design' }).click();
+      await expect(page.getByRole('alertdialog')).toBeVisible();
+      expect(await axeViolations(page, { include: 'body' })).toEqual([]);
+    });
+  }
+
   for (const mode of MODES) {
     test(`no axe-core violations with the Change form open (${mode})`, async ({ page }) => {
       await open(page, { mode });

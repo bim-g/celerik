@@ -47,6 +47,7 @@ describe('gantt dates', () => {
 describe('gantt changes', () => {
   let element;
   let fetch;
+  let confirm;
   let api;
 
   const row = (id) => element.querySelector(`tbody tr[data-task="${id}"]`);
@@ -75,7 +76,8 @@ describe('gantt changes', () => {
       });
     });
     fetch = jest.fn(async () => reply(200));
-    api = initGantt(element, readOptions(element), { fetch });
+    confirm = jest.fn(async () => true);
+    api = initGantt(element, readOptions(element), { fetch, confirm });
   });
 
   afterEach(() => api.destroy());
@@ -157,13 +159,133 @@ describe('gantt changes', () => {
     expect(cells('design')).toEqual(['Nov 2, 2026', 'Nov 13, 2026', '50%']);
     expect(shape('design', '.caelrik-gantt-bar').getAttribute('x')).toBe('1');
     expect(await said()).toBe('Design cannot start before research ends. Design could not be changed. It is back as it was.');
-    expect(changes).toEqual([{ id: 'design', start: '2026-11-02', end: '2026-11-13', progress: 50, ok: false }]);
+    expect(changes).toEqual([{
+      id: 'design', name: 'Design', start: '2026-11-02', end: '2026-11-13', progress: 50, ok: false,
+    }]);
 
     fetch.mockRejectedValueOnce(new Error('offline'));
     dragBy(shape('build', '.caelrik-gantt-bar'), 10);
     await flush();
     expect(cells('build')[0]).toBe('Nov 16, 2026');
     expect(row('build').hasAttribute('aria-busy')).toBe(false);
+  });
+
+  const submit = (form) => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  const names = () => [...element.querySelectorAll('tbody th')].map((cell) => cell.textContent);
+  const depends = (id) => row(id).querySelectorAll('td')[3].textContent;
+
+  test('the Change form renames a task, everywhere its name is written', async () => {
+    const form = row('design').querySelector('form[data-task]');
+    form.elements.name.value = '  Design v2 ';
+    submit(form);
+    expect(names()[0]).toBe('Design v2');
+    expect(row('design').dataset.name).toBe('Design v2');
+    expect(depends('build')).toBe('Design v2');
+    expect(row('design').querySelector('.caelrik-gantt-change').textContent).toBe('Change Design v2');
+    expect(row('design').querySelector('.caelrik-gantt-form-title').textContent).toBe('Change Design v2');
+    await flush();
+    expect(Object.fromEntries(fetch.mock.calls[0][1].body)).toMatchObject({ name: 'Design v2', start: '2026-11-02' });
+    expect(await said()).toBe('Design v2: Nov 2, 2026 to Nov 13, 2026, 50% done.');
+
+    // A refused name comes back.
+    fetch.mockResolvedValueOnce(reply(422, { message: 'That name is taken.' }));
+    form.elements.name.value = 'Build';
+    submit(form);
+    await flush();
+    expect(names()[0]).toBe('Design v2');
+    expect(form.elements.name.value).toBe('Design v2');
+
+    // An empty name is not sent.
+    form.elements.name.value = ' ';
+    submit(form);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('Delete asks first; the row goes, and the tasks that waited for it no longer do', async () => {
+    const remove = row('design').querySelector('.caelrik-gantt-delete');
+    confirm.mockResolvedValueOnce(false);
+    submit(remove);
+    await flush();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+      question: 'Delete Design? The tasks that wait for it will no longer depend on it.', danger: true,
+    }));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(row('design')).not.toBeNull();
+
+    const deleted = [];
+    element.addEventListener('caelrik:taskdelete', (event) => deleted.push(event.detail.id));
+    submit(remove);
+    await flush();
+    const [url, request] = fetch.mock.calls[0];
+    expect(url).toMatch(/\/tasks\/design$/);
+    expect(Object.fromEntries(request.body)).toEqual({ _method: 'DELETE', _token: 'token-1' });
+    expect(request.headers['X-CSRF-TOKEN']).toBe('token-1');
+    expect(row('design')).toBeNull();
+    expect(names()).toEqual(['Build <api>', 'Release']);
+    expect(row('build').dataset.depends).toBeUndefined();
+    expect(depends('build')).toBe('');
+    expect(element.querySelector('.caelrik-gantt-link[data-from="design"]')).toBeNull();
+    expect(document.activeElement).toBe(row('build').querySelector('.caelrik-gantt-change'));
+    expect(await said()).toBe('Design deleted.');
+    expect(deleted).toEqual(['design']);
+
+    // A refused deletion keeps the task.
+    fetch.mockResolvedValueOnce(reply(422, { message: 'Build has started.' }));
+    submit(row('build').querySelector('.caelrik-gantt-delete'));
+    await flush();
+    expect(row('build')).not.toBeNull();
+    expect(await said()).toBe('Build has started. Build <api> could not be deleted.');
+  });
+
+  test('Add a task adds the row the server names, made as PHP draws the others', async () => {
+    fetch.mockResolvedValueOnce(reply(201, { id: 'qa' }));
+    const form = element.querySelector('form[data-caelrik-gantt-add]');
+    form.elements.name.value = 'Testing';
+    form.elements.start.value = '2026-11-23';
+    form.elements.end.value = '2026-11-27';
+    form.elements.progress.value = '10';
+    submit(form);
+    await flush();
+    const [url, request] = fetch.mock.calls[0];
+    expect(url).toMatch(/\/tasks$/);
+    expect(Object.fromEntries(request.body)).toEqual({
+      _token: 'token-1', name: 'Testing', start: '2026-11-23', end: '2026-11-27', progress: '10',
+    });
+    expect(names()).toEqual(['Design', 'Build <api>', 'Release', 'Testing']);
+    expect(cells('qa')).toEqual(['Nov 23, 2026', 'Nov 27, 2026', '10%']);
+    expect(row('qa').querySelector('form[data-task="qa"]').getAttribute('action')).toBe('/tasks/qa');
+    expect(row('qa').querySelector('[popover]').id).toBe('plan-change-qa');
+    expect(row('qa').querySelector('.caelrik-gantt-change').getAttribute('popovertarget')).toBe('plan-change-qa');
+    expect([row('qa'), ...row('qa').querySelectorAll('*')]
+      .flatMap((node) => [...node.attributes].map((attribute) => attribute.value))
+      .filter((value) => value.includes('__new__'))).toEqual([]);
+    expect(shape('qa', '.caelrik-gantt-bar').getAttribute('x')).toBe('211');
+    expect(document.activeElement).toBe(row('qa').querySelector('.caelrik-gantt-change'));
+    expect(await said()).toBe('Testing added.');
+    expect(form.elements.name.value).toBe('');
+
+    // The new task changes as the others do.
+    row('qa').querySelector('.caelrik-gantt-row').getBoundingClientRect = () => ({ left: 0, width: 350 });
+    dragBy(shape('qa', '.caelrik-gantt-bar'), 10);
+    expect(cells('qa')[0]).toBe('Nov 24, 2026');
+
+    // A milestone; then an answer without an id adds nothing.
+    await flush();
+    fetch.mockResolvedValueOnce(reply(201, { id: 'go' }));
+    form.elements.name.value = 'Go live';
+    form.elements.start.value = '2026-12-02';
+    form.elements.milestone.checked = true;
+    submit(form);
+    await flush();
+    expect(row('go').classList.contains('is-milestone')).toBe(true);
+    expect(cells('go')).toEqual(['Dec 2, 2026', 'Dec 2, 2026', 'Milestone']);
+
+    fetch.mockResolvedValueOnce(reply(200, {}));
+    form.elements.name.value = 'Nothing';
+    submit(form);
+    await flush();
+    expect(names()).toHaveLength(5);
+    expect(await said()).toBe('The task could not be added.');
   });
 
   test('the Change form sends the same change without dragging, and checks it first', async () => {
@@ -179,7 +301,7 @@ describe('gantt changes', () => {
 
     form.elements.end.value = '2026-11-01';
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    expect(await said()).toMatch(/^Enter a start and an end date/);
+    expect(await said()).toMatch(/^Enter a name, a start date/);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

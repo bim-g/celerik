@@ -2237,6 +2237,18 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   font-weight: 600;
 }
 
+// The Delete form, under the Change form in its popover.
+.caelrik-gantt-delete {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: var(--bs-border-width) solid var(--bs-border-color);
+}
+
+// The Add a task button, above the timeline.
+.caelrik-gantt-toolbar {
+  margin-bottom: 0.5rem;
+}
+
 @media (forced-colors: active) {
   .caelrik-gantt-row,
   .caelrik-gantt-scale,

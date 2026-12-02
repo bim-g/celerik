@@ -7,7 +7,12 @@
 //   days to move its task, its ends to change its dates, the triangle under it to change its
 //   progress (Escape cancels); each task's Change form does the same without dragging. The
 //   row's cells, its bar and the arrows follow, the change is sent to the task's form action,
-//   and the result is announced; a refused change puts the task back.
+//   and the result is announced; a refused change puts the task back. The form also renames
+//   the task; with Gantt::deleteUrl() it deletes it (after a confirmation), and with
+//   Gantt::createUrl() the Add a task form adds one: the server answers with its id, and the
+//   row is made from the <template> PHP drew.
+
+import { confirmAction } from './action.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const GAP = 8;
@@ -179,8 +184,12 @@ export function initGantt(element, options = {}, deps = {}) {
   };
 }
 
+// The Change form of a task (its popover also holds the Delete form).
+const CHANGE_FORM = '.caelrik-gantt-form form[data-task]:not(.caelrik-gantt-delete)';
+
 function initEditing(element, canvas, options, deps, draw) {
   const send = deps.fetch ?? ((...args) => fetch(...args));
+  const ask = deps.confirm ?? confirmAction;
   const labels = options.labels ?? {};
   const dayWidth = options.dayWidth;
   const first = toDay(options.from);
@@ -199,15 +208,52 @@ function initEditing(element, canvas, options, deps, draw) {
     }
   };
 
-  // A task's state: its first and last days (from the chart's first day), its progress.
+  // A task's state: its name, its first and last days (from the chart's first day), its progress.
   const read = (row) => {
     const [start, end] = [...row.querySelectorAll('td time')].map((time) => toDay(time.dateTime) - first);
     return {
+      name: row.dataset.name ?? row.dataset.task,
       start,
       end,
       progress: row.dataset.progress === undefined ? null : Number(row.dataset.progress),
       milestone: row.classList.contains('is-milestone'),
     };
+  };
+
+  // The "Depends on" cells (the fifth) name the tasks each row waits for.
+  const showDepends = () => {
+    for (const row of canvas.querySelectorAll('tbody tr[data-task]')) {
+      const names = (row.dataset.depends ?? '').split(' ').filter(Boolean)
+        .map((id) => rowOf(id)?.dataset.name ?? id);
+      row.querySelectorAll('td')[3].textContent = names.join(', ');
+    }
+  };
+
+  // A task's name, everywhere it is written.
+  const rename = (row, name) => {
+    const was = row.dataset.name;
+    row.dataset.name = name;
+    row.querySelector('th').textContent = name;
+    const title = fill(labels.change ?? 'Change {task}', { task: name });
+    const button = row.querySelector('.caelrik-gantt-change .visually-hidden');
+    if (button) {
+      button.textContent = title;
+    }
+    const heading = row.querySelector('.caelrik-gantt-form-title');
+    if (heading) {
+      heading.textContent = title;
+    }
+    const form = row.querySelector(CHANGE_FORM);
+    if (form?.elements.name) {
+      form.elements.name.value = name;
+    }
+    const remove = row.querySelector('.caelrik-gantt-delete .visually-hidden');
+    if (remove) {
+      remove.textContent = ` ${fill(labels.deleteTask ?? 'Delete {task}', { task: name })}`;
+    }
+    if (was !== name) {
+      showDepends();
+    }
   };
 
   // The bar, its done part and its handles (or the milestone's diamond), as PHP draws them.
@@ -237,6 +283,9 @@ function initEditing(element, canvas, options, deps, draw) {
   // The row's cells and its form say the same as the bar.
   const show = (row, state) => {
     paint(row, state);
+    if (state.name !== undefined) {
+      rename(row, state.name);
+    }
     const [start, end] = row.querySelectorAll('td time');
     start.dateTime = fromDay(first + state.start);
     start.textContent = write(state.start);
@@ -251,7 +300,7 @@ function initEditing(element, canvas, options, deps, draw) {
         row.dataset.progress = String(state.progress);
       }
     }
-    const form = row.querySelector('.caelrik-gantt-form form');
+    const form = row.querySelector(CHANGE_FORM);
     if (form) {
       form.elements.start.value = fromDay(first + state.start);
       if (form.elements.end) {
@@ -266,7 +315,7 @@ function initEditing(element, canvas, options, deps, draw) {
 
   const describe = (row, state) => {
     const values = {
-      task: row.dataset.name ?? row.dataset.task,
+      task: state.name ?? row.dataset.name ?? row.dataset.task,
       start: write(state.start),
       end: write(state.end),
       progress: state.progress === null ? '' : `${state.progress}%`,
@@ -281,9 +330,12 @@ function initEditing(element, canvas, options, deps, draw) {
 
   // Sends a change to the task's form action; a refused one puts the task back.
   const save = async (row, before, after) => {
-    const form = row.querySelector('.caelrik-gantt-form form');
+    const form = row.querySelector(CHANGE_FORM);
     show(row, after);
     const body = new FormData();
+    if (after.name !== before.name) {
+      body.append('name', after.name);
+    }
     body.append('start', fromDay(first + after.start));
     if (!after.milestone) {
       body.append('end', fromDay(first + after.end));
@@ -319,7 +371,7 @@ function initEditing(element, canvas, options, deps, draw) {
     } else {
       show(row, before);
       const failed = fill(labels.failed ?? '{task} could not be changed. It is back as it was.', {
-        task: row.dataset.name ?? row.dataset.task,
+        task: before.name,
       });
       announce(message ? `${message} ${failed}` : failed);
     }
@@ -327,6 +379,7 @@ function initEditing(element, canvas, options, deps, draw) {
       bubbles: true,
       detail: {
         id: row.dataset.task,
+        name: (ok ? after : before).name,
         start: fromDay(first + (ok ? after : before).start),
         end: fromDay(first + (ok ? after : before).end),
         progress: (ok ? after : before).progress,
@@ -336,7 +389,7 @@ function initEditing(element, canvas, options, deps, draw) {
     return ok;
   };
 
-  const same = (a, b) => a.start === b.start && a.end === b.end && a.progress === b.progress;
+  const same = (a, b) => a.name === b.name && a.start === b.start && a.end === b.end && a.progress === b.progress;
 
   // Dragging a bar, one of its ends, its progress triangle, or a milestone.
   let drag = null;
@@ -406,41 +459,176 @@ function initEditing(element, canvas, options, deps, draw) {
   document.addEventListener('pointercancel', onUp);
   document.addEventListener('keydown', onKey);
 
-  // The Change form: the same change, typed.
-  const onSubmit = (event) => {
-    const form = event.target.closest?.('.caelrik-gantt-form form');
-    if (!form || !element.contains(form)) {
-      return;
-    }
-    event.preventDefault();
-    const row = rowOf(form.dataset.task);
-    if (!row) {
-      return;
-    }
-    const before = read(row);
+  // A form's fields, checked as taskChange() and newTask() check them; null when wrong.
+  const typed = (form, milestone) => {
     const date = /^\d{4}-\d{2}-\d{2}$/;
+    const name = form.elements.name ? form.elements.name.value.trim() : null;
     const start = form.elements.start.value;
-    const end = form.elements.end ? form.elements.end.value : start;
-    const progress = form.elements.progress ? form.elements.progress.value.trim() : '';
-    const valid = date.test(start) && date.test(end) && end >= start
-      && (progress === '' || (/^\d{1,3}$/.test(progress) && Number(progress) <= 100));
+    const end = milestone || !form.elements.end || form.elements.end.value === '' ? start : form.elements.end.value;
+    const progress = milestone || !form.elements.progress ? '' : form.elements.progress.value.trim();
+    const valid = name !== '' && (name === null || name.length <= 200) && date.test(start) && date.test(end)
+      && end >= start && (progress === '' || (/^\d{1,3}$/.test(progress) && Number(progress) <= 100));
     if (!valid) {
-      announce(labels.invalid ?? 'Enter a start and an end date, the end on or after the start, and a progress from 0 to 100.');
-      return;
+      announce(labels.invalid ?? 'Enter a name, a start date, an end date on or after it, and a progress from 0 to 100.');
+      return null;
     }
-    const after = {
-      ...before,
-      start: toDay(start) - first,
-      end: toDay(end) - first,
-      progress: before.milestone || progress === '' ? before.progress : Number(progress),
+    return {
+      name, start, end, progress: progress === '' ? null : Number(progress),
     };
+  };
+  const close = (form) => {
     const popover = form.closest('[popover]');
     if (popover?.matches?.(':popover-open')) {
       popover.hidePopover();
     }
+  };
+
+  // Sends a form as it is (its own _method and CSRF token); the answer's JSON, or why not.
+  const post = async (form) => {
+    const headers = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+    if (options.csrf) {
+      headers[options.csrf.header] = options.csrf.token;
+    }
+    try {
+      const response = await send(form.action, {
+        method: 'POST', headers, body: new FormData(form), credentials: 'same-origin',
+      });
+      const json = (response.headers?.get('Content-Type') ?? '').includes('json');
+      const answer = json ? await response.json().catch(() => null) : null;
+      return { ok: response.ok, answer };
+    } catch {
+      return { ok: false, answer: null };
+    }
+  };
+
+  // The Change form: the same change, typed, and the name.
+  const change = (form) => {
+    const row = rowOf(form.dataset.task);
+    const before = row ? read(row) : null;
+    const values = before ? typed(form, before.milestone) : null;
+    if (!values) {
+      return;
+    }
+    const after = {
+      ...before,
+      name: values.name ?? before.name,
+      start: toDay(values.start) - first,
+      end: toDay(values.end) - first,
+      progress: before.milestone || values.progress === null ? before.progress : values.progress,
+    };
+    close(form);
     row.querySelector('.caelrik-gantt-change')?.focus();
     if (!same(before, after)) {
       save(row, before, after);
+    }
+  };
+
+  // The Delete form: asked first; the row goes, and the tasks that waited for it no longer do.
+  const remove = async (form) => {
+    const row = rowOf(form.dataset.task);
+    if (!row) {
+      return;
+    }
+    const name = row.dataset.name ?? row.dataset.task;
+    close(form);
+    const confirmed = await ask({
+      question: fill(labels.confirmDelete ?? 'Delete {task}?', { task: name }),
+      confirmLabel: labels.delete ?? 'Delete',
+      cancelLabel: labels.cancel ?? 'Cancel',
+      danger: true,
+    });
+    if (!confirmed) {
+      row.querySelector('.caelrik-gantt-change')?.focus();
+      return;
+    }
+    row.setAttribute('aria-busy', 'true');
+    const { ok, answer } = await post(form);
+    row.removeAttribute('aria-busy');
+    if (!ok) {
+      const failed = fill(labels.deleteFailed ?? '{task} could not be deleted.', { task: name });
+      announce(typeof answer?.message === 'string' ? `${answer.message} ${failed}` : failed);
+      row.querySelector('.caelrik-gantt-change')?.focus();
+      return;
+    }
+    const rows = [...canvas.querySelectorAll('tbody tr[data-task]')];
+    const next = rows[rows.indexOf(row) + 1] ?? rows[rows.indexOf(row) - 1] ?? null;
+    const id = row.dataset.task;
+    row.remove();
+    for (const other of canvas.querySelectorAll('tbody tr[data-depends]')) {
+      const depends = other.dataset.depends.split(' ').filter((depend) => depend !== id);
+      if (depends.length > 0) {
+        other.dataset.depends = depends.join(' ');
+      } else {
+        delete other.dataset.depends;
+      }
+    }
+    showDepends();
+    draw();
+    announce(fill(labels.deleted ?? '{task} deleted.', { task: name }));
+    (next?.querySelector('.caelrik-gantt-change') ?? element.querySelector('.caelrik-gantt-add')
+      ?? element.querySelector('.caelrik-gantt-scroll'))?.focus();
+    element.dispatchEvent(new CustomEvent('caelrik:taskdelete', { bubbles: true, detail: { id } }));
+  };
+
+  // The Add a task form: the server answers with the new task's id; its row is made from the
+  // template PHP drew, with that id in its ids, its form and its URLs.
+  const add = async (form) => {
+    const milestone = Boolean(form.elements.milestone?.checked);
+    const values = typed(form, milestone);
+    if (!values) {
+      return;
+    }
+    const { ok, answer } = await post(form);
+    const id = typeof answer?.id === 'string' || typeof answer?.id === 'number' ? String(answer.id) : '';
+    const template = element.querySelector(`template[data-caelrik-gantt-template="${milestone ? 'milestone' : 'task'}"]`);
+    if (!ok || id === '' || rowOf(id) || !template) {
+      const failed = labels.addFailed ?? 'The task could not be added.';
+      announce(typeof answer?.message === 'string' ? `${answer.message} ${failed}` : failed);
+      return;
+    }
+    const row = template.content.firstElementChild.cloneNode(true);
+    for (const node of [row, ...row.querySelectorAll('*')]) {
+      for (const attribute of [...node.attributes]) {
+        if (attribute.value.includes('__new__')) {
+          const value = attribute.name === 'action' ? encodeURIComponent(id) : id;
+          node.setAttribute(attribute.name, attribute.value.replaceAll('__new__', value));
+        }
+      }
+    }
+    canvas.querySelector('tbody').append(row);
+    show(row, {
+      name: values.name,
+      start: toDay(values.start) - first,
+      end: toDay(values.end) - first,
+      progress: milestone ? null : values.progress,
+      milestone,
+    });
+    close(form);
+    form.reset();
+    announce(fill(labels.added ?? '{task} added.', { task: values.name }));
+    row.querySelector('.caelrik-gantt-change')?.focus();
+    element.dispatchEvent(new CustomEvent('caelrik:taskadd', {
+      bubbles: true,
+      detail: {
+        id, name: values.name, start: values.start, end: values.end, progress: milestone ? null : values.progress, milestone,
+      },
+    }));
+  };
+
+  const onSubmit = (event) => {
+    const form = event.target.closest?.('form');
+    if (!form || !element.contains(form)) {
+      return;
+    }
+    if (form.matches('[data-caelrik-gantt-add]')) {
+      event.preventDefault();
+      add(form);
+    } else if (form.matches('.caelrik-gantt-delete')) {
+      event.preventDefault();
+      remove(form);
+    } else if (form.matches(CHANGE_FORM)) {
+      event.preventDefault();
+      change(form);
     }
   };
   element.addEventListener('submit', onSubmit);

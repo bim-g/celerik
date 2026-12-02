@@ -1,6 +1,6 @@
 # Gantt chart
 
-Tasks on a timeline, with their progress, milestones and what each task waits for. With an endpoint, tasks change: drag a bar to move its task, its ends to change its dates, the triangle under it to change its progress, or use the task's Change button.
+Tasks on a timeline, with their progress, milestones and what each task waits for. With endpoints, tasks change: drag a bar to move its task, its ends to change its dates, the triangle under it to change its progress, or use the task's Change button, which also renames and deletes it. The Add a task button adds one.
 
 <Demo name="gantt" :min-height="620" />
 
@@ -40,16 +40,16 @@ $gantt = Gantt::make('launch')
 With `updateUrl()`, each task can be changed:
 
 - **By dragging**: the bar moves its task (by whole days, its length kept), its left and right ends change its first and last day, and the triangle under the bar changes its progress. A milestone's diamond moves it. Escape cancels a drag.
-- **With the Change button** of its row: a small form with its start, end and progress (a milestone has one date). It does the same from the keyboard, and with one click or tap instead of a drag. It opens in the browser's own popover, so it is never cut by the table and works without JavaScript.
+- **With the Change button** of its row: a small form with its name, start, end and progress (a milestone has one date). It does the same from the keyboard, and with one click or tap instead of a drag, and renames the task. It opens in the browser's own popover, so it is never cut by the table and works without JavaScript.
 
-The row's dates, its progress, its bar and the arrows follow at once. The change is sent to `updateUrl()` ({id} is the task's id) as a form-encoded POST: `start` and `end` (`Y-m-d`, both days included; only `start` for a milestone), `progress` (0 to 100, when the task has one), `_method` and the CSRF token, in the form and in the `X-CSRF-TOKEN` header. Read it with `taskChange()`:
+The row's dates, its progress, its bar and the arrows follow at once. The change is sent to `updateUrl()` ({id} is the task's id) as a form-encoded POST: `name` (only when it changed), `start` and `end` (`Y-m-d`, both days included; only `start` for a milestone), `progress` (0 to 100, when the task has one), `_method` and the CSRF token, in the form and in the `X-CSRF-TOKEN` header. Read it with `taskChange()`:
 
 ```php
 use Caelrik\Ui\Data\InvalidTaskChange;
 
 // PATCH /tasks/{id}
 try {
-    $change = $gantt->taskChange($_POST);      // start, end (DateTimeImmutable), progress (?int)
+    $change = $gantt->taskChange($_POST);      // start, end (DateTimeImmutable), progress (?int), name (?string)
     if ($change->start < $designEnd) {
         throw new InvalidTaskChange('Build cannot start before the design is done.');
     }
@@ -66,11 +66,45 @@ if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'XMLHttpRequest') {
 }
 ```
 
-`taskChange()` refuses (`InvalidTaskChange`) a date that is not `Y-m-d`, an end before the start and a progress that is not 0 to 100. Your own rules throw it too. A refused change, or a failed request, puts the task back as it was, and the message is read. Each change fires `caelrik:taskchange` on the chart, with `{id, start, end, progress, ok}`.
+`taskChange()` refuses (`InvalidTaskChange`) a date that is not `Y-m-d`, an end before the start, a progress that is not 0 to 100 and an empty name (or one over 200 characters). Your own rules throw it too. A refused change, or a failed request, puts the task back as it was, and the message is read. Each change fires `caelrik:taskchange` on the chart, with `{id, start, end, progress, ok}`.
 
 - **Dates written by the browser** after a change follow `dateFormat()` with these letters: `d j D l N w S F M m n Y y` (others are written as they are).
 - **The range** of the timeline is the tasks' days when the page is drawn: a bar is dragged within it. A date typed outside it is saved, and drawn once the page is loaded again.
-- **Texts** (`labels()`): `actions` (the column), `change` ("Change {task}"), `date` (a milestone's field), `save`, `help` (the sentence under the label), `changed`, `changedDates`, `changedMilestone` (what is read after a change), `failed` and `invalid`.
+- **Texts** (`labels()`): `actions` (the column), `change` ("Change {task}"), `name`, `date` (a milestone's field), `save`, `help` (the sentence under the label), `changed`, `changedDates`, `changedMilestone` (what is read after a change), `failed` and `invalid`.
+
+## Adding and deleting tasks
+
+```php
+$gantt->updateUrl('/tasks/{id}')
+    ->createUrl('/tasks')                   // an Add a task button
+    ->deleteUrl('/tasks/{id}')              // a Delete button in each Change form; DELETE by default, or POST
+    ->csrf($token);
+```
+
+- **Add a task** opens a form: name, start, end, progress and a Milestone box. It is sent to `createUrl()` as a form-encoded POST (`name`, `start`, `end`, `progress`, `milestone`, the CSRF token). Read it with `newTask()`, save it, and answer with its id; the new row is added at the end, drawn as PHP draws the others, and the focus goes to its Change button.
+- **Delete**, in a task's Change form, asks first. It is sent to `deleteUrl()` with `_method` and the CSRF token. Delete the task and the dependencies on it: in the chart, the row goes and the tasks that waited for it no longer do. The focus goes to the next task's Change button.
+- A refused new task or deletion is answered with a 422 and a message, which is read; nothing changes. Each fires `caelrik:taskadd` (`{id, name, start, end, progress, milestone}`) or `caelrik:taskdelete` (`{id}`).
+
+```php
+// POST /tasks
+try {
+    $task = $gantt->newTask($_POST);        // name, start, end, progress (?int), milestone (bool)
+    $id = $tasks->insert($task->name, $task->start, $task->end, $task->progress, $task->milestone);
+    http_response_code(201);
+    header('Content-Type: application/json');
+    echo json_encode(['id' => $id]);
+} catch (InvalidTaskChange $refusal) {
+    http_response_code(422);
+    header('Content-Type: application/json');
+    echo json_encode($refusal->toArray());
+}
+
+// DELETE /tasks/{id}
+$tasks->delete($id);                        // and the dependencies on it
+echo json_encode(['message' => 'Deleted.']);
+```
+
+Without JavaScript both forms are sent as pages: redirect back to the chart. Adding and deleting need `updateUrl()`. Texts: `add`, `create` (the form's button), `delete`, `deleteTask`, `confirmDelete`, `cancel`, `added`, `deleted`, `addFailed` and `deleteFailed`.
 
 ## Accessibility
 
@@ -79,4 +113,4 @@ if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'XMLHttpRequest') {
 - **The timeline scrolls sideways** in a named region reached with Tab and scrolled with the arrow keys. The task names stay in view, and the first scroll brings today's line into view.
 - **Bars** are a light fill with a border in their color (3:1), the done part filled. The arrows between tasks need JavaScript, and are decorative: the "Depends on" column says the same.
 - **No inline styles**: each row's bar is an SVG sized by attributes, so it lines up with its row and works under a strict Content Security Policy. In forced-colors mode it uses system colors.
-- **Changing tasks without dragging** (WCAG 2.5.7): every drag has the Change button of its row, a real button named "Change {task}", whose form has labelled fields. Focus goes back to the button after Save. The result of each change, and the reason of a refusal, are read in a status region. A sentence under the label says what can be dragged.
+- **Changing tasks without dragging** (WCAG 2.5.7): every drag has the Change button of its row, a real button named "Change {task}", whose form has labelled fields. Focus goes back to the button after Save, to the new task's button after Add, and to the next task's after Delete. Delete is confirmed in a dialog whose Cancel button has the focus. The result of each change, and the reason of a refusal, are read in a status region. A sentence under the label says what can be dragged.

@@ -48,7 +48,8 @@ $mode = ($_GET['mode'] ?? '') === 'dark' ? 'dark' : 'light';
         ->task('build', 'Build', '2026-11-16', '2026-11-27', depends: ['design'], color: 'success')
         ->task('qa', 'Testing', '2026-12-07', '2026-12-11', depends: ['build'], color: 'warning')
         ->milestone('release', 'Release', '2026-12-14', depends: ['qa'], color: 'danger')
-        ->updateUrl('/gantt/tasks/{id}')->csrf('test-token') ?>
+        ->updateUrl('/gantt/tasks/{id}')->createUrl('/gantt/tasks')->deleteUrl('/gantt/tasks/{id}')
+        ->csrf('test-token') ?>
 </main>
 </body>
 </html>
