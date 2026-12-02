@@ -1020,12 +1020,14 @@ final class Gantt extends Component
             ], Html::escape($task['name'])));
         }
 
+        // The list right after the legend: Bootstrap floats a legend and clears only what follows
+        // it, and a hidden field takes no room (the list would be squeezed beside the legend).
         return Html::tag('fieldset', ['class' => 'caelrik-gantt-depends mb-3'], Html::tag(
             'legend',
             ['class' => 'form-label small mb-1'],
             Html::escape($this->labels['depends']),
-        ) . Html::tag('input', ['type' => 'hidden', 'name' => 'depends[]', 'value' => ''])
-            . Html::tag('div', ['class' => 'caelrik-gantt-depends-list'], $boxes));
+        ) . Html::tag('div', ['class' => 'caelrik-gantt-depends-list'], $boxes)
+            . Html::tag('input', ['type' => 'hidden', 'name' => 'depends[]', 'value' => '']));
     }
 
     /**

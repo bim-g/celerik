@@ -302,9 +302,10 @@ final class GanttTest extends TestCase
         preg_match('#<fieldset class="caelrik-gantt-depends mb-3">.*?</fieldset>#s', explode('plan-change-api"', $html, 3)[2], $api);
         self::assertStringStartsWith(
             '<fieldset class="caelrik-gantt-depends mb-3"><legend class="form-label small mb-1">Depends on</legend>'
-            . '<input type="hidden" name="depends[]" value=""><div class="caelrik-gantt-depends-list">',
+            . '<div class="caelrik-gantt-depends-list">',
             $api[0],
         );
+        self::assertStringEndsWith('</div><input type="hidden" name="depends[]" value=""></fieldset>', $api[0]);
         preg_match_all('#value="([a-z0-9]+)"#', $api[0], $values);
         self::assertSame(['release', 'design', 'ui', 'demo'], $values[1]);
         // UI depends on API: checked in its form.
