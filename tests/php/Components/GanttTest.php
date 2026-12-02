@@ -286,6 +286,126 @@ final class GanttTest extends TestCase
         $this->launch()->scale('day')->views(['week', 'month'])->render();
     }
 
+    public function testDependenciesAreDrawnAndChecked(): void
+    {
+        $html = $this->phases()->updateUrl('/tasks/{id}')->render();
+
+        // A circle after each bar, diamond and summary, dragged onto another task.
+        self::assertStringContainsString(
+            '<circle class="caelrik-gantt-link-handle" cx="106" cy="14" r="4" data-edge="link"></circle>',
+            $html,
+        );
+        self::assertSame(7, substr_count($html, 'data-edge="link"'));
+
+        // Depends on, in API's form: not API itself, not the summaries it is in (Build,
+        // Phase 1); UI waits for it, and may still be listed (the browser refuses the loop).
+        preg_match('#<fieldset class="caelrik-gantt-depends mb-3">.*?</fieldset>#s', explode('plan-change-api"', $html, 3)[2], $api);
+        self::assertStringStartsWith(
+            '<fieldset class="caelrik-gantt-depends mb-3"><legend class="form-label small mb-1">Depends on</legend>'
+            . '<input type="hidden" name="depends[]" value=""><div class="caelrik-gantt-depends-list">',
+            $api[0],
+        );
+        preg_match_all('#value="([a-z0-9]+)"#', $api[0], $values);
+        self::assertSame(['release', 'design', 'ui', 'demo'], $values[1]);
+        // UI depends on API: checked in its form.
+        self::assertStringContainsString(
+            'id="plan-change-ui-depends-api" name="depends[]" value="api" checked>',
+            $html,
+        );
+    }
+
+    public function testATaskChangeReadsItsDependencies(): void
+    {
+        $gantt = Gantt::make('plan');
+        $read = static fn (array $depends): ?array => $gantt->taskChange(['start' => '2026-11-03'] + $depends)->depends;
+
+        self::assertNull($read([]));
+        self::assertSame([], $read(['depends' => ['']]));
+        self::assertSame(['design', 'api'], $read(['depends' => ['', 'design', 'api', 'design']]));
+        foreach ([['depends' => 'design'], ['depends' => [['design']]]] as $input) {
+            try {
+                $read($input);
+                self::fail('Accepted ' . json_encode($input));
+            } catch (InvalidTaskChange) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testResourcesAreShownAfterTheBarsAndInTheirColumn(): void
+    {
+        $gantt = Gantt::make('team')->label('Team')->today('2026-11-20')
+            ->task('design', 'Design', '2026-11-02', '2026-11-13', resources: [' Ada ', 'Grace', 'Ada', ''])
+            ->milestone('demo', 'Demo', '2026-11-16', resources: ['Linus']);
+        $html = $gantt->render();
+
+        self::assertStringContainsString('<th scope="col">Depends on</th><th scope="col">Resources</th>', $html);
+        self::assertStringContainsString('<td class="caelrik-gantt-resources-cell">Ada, Grace</td>', $html);
+        // After the bar (6 px), or after its link circle (16 px) in a changeable chart.
+        self::assertStringContainsString('<text class="caelrik-gantt-resources" x="125" y="18">Ada, Grace</text>', $html);
+        self::assertStringContainsString('<text class="caelrik-gantt-resources" x="159" y="18">Linus</text>', $html);
+        $editable = $gantt->updateUrl('/tasks/{id}')->createUrl('/tasks')->render();
+        self::assertStringContainsString('<text class="caelrik-gantt-resources" x="135" y="18">Ada, Grace</text>', $editable);
+        self::assertStringContainsString(
+            'id="team-change-design-resources" name="resources" value="Ada, Grace" autocomplete="off"'
+            . ' aria-describedby="team-change-design-resources-help">',
+            $editable,
+        );
+        self::assertStringContainsString('id="team-add-resources" name="resources" value=""', $editable);
+        // A chart where no task has any shows neither the column nor the field.
+        self::assertStringNotContainsString('Resources', $this->launch()->updateUrl('/tasks/{id}')->render());
+
+        self::assertSame(['Ada', 'Linus'], $gantt->taskChange(['start' => '2026-11-03', 'resources' => 'Ada, , Linus, Ada'])->resources);
+        self::assertNull($gantt->taskChange(['start' => '2026-11-03'])->resources);
+        self::assertSame(['Grace'], $gantt->newTask(['name' => 'QA', 'start' => '2026-11-03', 'resources' => ['Grace']])->resources);
+        self::assertSame([], $gantt->newTask(['name' => 'QA', 'start' => '2026-11-03'])->resources);
+        $this->expectException(InvalidTaskChange::class);
+        $gantt->taskChange(['start' => '2026-11-03', 'resources' => str_repeat('x', 101)]);
+    }
+
+    public function testPlannedDaysAreUnderTheBarAndInTheirColumn(): void
+    {
+        $html = Gantt::make('plan')->label('Plan')->today('2026-11-20')
+            ->task('design', 'Design', '2026-11-02', '2026-11-13', planned: ['2026-10-28', '2026-11-10'])
+            ->task('build', 'Build', '2026-11-16', '2026-11-20', planned: ['2026-11-16', '2026-11-19'])
+            ->task('docs', 'Docs', '2026-11-16', '2026-11-18', planned: ['2026-11-16', '2026-11-20'])
+            ->milestone('demo', 'Demo', '2026-11-23', planned: '2026-11-23')
+            ->render();
+
+        self::assertStringContainsString('<th scope="col">Planned</th>', $html);
+        // Its days, and how late it is (not how early).
+        self::assertStringContainsString(
+            '<td class="caelrik-gantt-planned-cell"><time datetime="2026-10-28">Oct 28, 2026</time> to '
+            . '<time datetime="2026-11-10">Nov 10, 2026</time><span class="caelrik-gantt-late">, 3 days late</span></td>',
+            $html,
+        );
+        self::assertStringContainsString('<span class="caelrik-gantt-late">, 1 day late</span>', $html);
+        self::assertSame(2, substr_count($html, '<span class="caelrik-gantt-late"></span>'));
+        self::assertStringContainsString(
+            '<td class="caelrik-gantt-planned-cell"><time datetime="2026-11-23">Nov 23, 2026</time>',
+            $html,
+        );
+        // The timeline starts at the planned day's week (Monday Oct 26); the thin bar is drawn first.
+        self::assertStringContainsString('<tr data-task="design" data-planned="2026-10-28 2026-11-10">', $html);
+        self::assertMatchesRegularExpression(
+            '#<rect class="caelrik-gantt-planned" x="21" y="23" width="138" height="3"></rect><rect class="caelrik-gantt-bar#',
+            $html,
+        );
+
+        $wrongPlans = [
+            static fn () => Gantt::make()->task('a', 'A', '2026-01-01', '2026-01-02', planned: ['2026-01-01']),
+            static fn () => Gantt::make()->task('a', 'A', '2026-01-01', '2026-01-02', planned: ['2026-01-03', '2026-01-01']),
+        ];
+        foreach ($wrongPlans as $wrong) {
+            try {
+                $wrong();
+                self::fail('Accepted a wrong plan.');
+            } catch (InvalidArgumentException) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testAChartWithoutUpdateUrlHasNothingToChange(): void
     {
         $html = $this->launch()->render();

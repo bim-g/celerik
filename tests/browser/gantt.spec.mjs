@@ -344,3 +344,60 @@ test.describe('gantt views', () => {
     });
   }
 });
+
+test.describe('gantt dependencies', () => {
+  const status = (page) => page.locator('#plan [data-caelrik-gantt-status]');
+
+  test('a link is drawn from the circle after a bar onto another task', async ({ page }) => {
+    expect(await open(page)).toEqual([]);
+    const circle = page.locator('#plan tr[data-task="design"] [data-edge="link"]');
+    await circle.scrollIntoViewIfNeeded();
+    const from = await circle.boundingBox();
+    const to = await page.locator('#plan .caelrik-gantt-bar[data-task="qa"]').boundingBox();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 10, to.y + to.height / 2, { steps: 6 });
+    await expect(page.locator('#plan .caelrik-gantt-link-draft')).toHaveCount(1);
+    await page.mouse.up();
+    await expect(page.locator('#plan .caelrik-gantt-link-draft')).toHaveCount(0);
+    await expect(page.locator('#plan .caelrik-gantt-link[data-from="design"][data-to="qa"]')).toHaveCount(1);
+    await expect(page.locator('#plan tr[data-task="qa"] td').nth(3)).toHaveText('Build, Design');
+    await expect(status(page)).toHaveText('Testing now depends on Build, Design.');
+  });
+
+  test("the Change form's Depends on removes a link from the keyboard", async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Change Release' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Change Release' });
+    const group = dialog.getByRole('group', { name: 'Depends on' });
+    await expect(group.getByRole('checkbox', { name: 'Testing' })).toBeChecked();
+    await group.getByRole('checkbox', { name: 'Testing' }).focus();
+    await page.keyboard.press('Space');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('#plan .caelrik-gantt-link[data-to="release"]')).toHaveCount(0);
+    await expect(status(page)).toHaveText('Release depends on no task.');
+  });
+});
+
+test.describe('gantt resources and planned days', () => {
+  test('who works on a task and its planned days are in its row, and drawn', async ({ page }) => {
+    expect(await open(page)).toEqual([]);
+    const table = page.getByRole('table', { name: 'Phases' });
+    await expect(table.getByRole('columnheader', { name: 'Resources' })).toBeVisible();
+    await expect(table.getByRole('columnheader', { name: 'Planned' })).toBeVisible();
+    const row = page.locator('#phases tr[data-task="p1-design"]');
+    await expect(row.locator('.caelrik-gantt-resources-cell')).toHaveText('Ada, Grace');
+    await expect(row.locator('.caelrik-gantt-planned-cell')).toHaveText('Nov 2, 2026 to Nov 9, 2026, 2 days late');
+    await expect(row.locator('text.caelrik-gantt-resources')).toHaveText('Ada, Grace');
+    // The planned bar is under the task's own, and ends 2 days before it.
+    const box = (selector) => row.locator(selector).evaluate((shape) => {
+      const { left, right, top } = shape.getBoundingClientRect();
+      return { left, right, top };
+    });
+    const bar = await box('.caelrik-gantt-bar');
+    const planned = await box('.caelrik-gantt-planned');
+    expect(planned.left).toBeCloseTo(bar.left, 0);
+    expect(bar.right - planned.right).toBeCloseTo(20, 0);
+    expect(planned.top).toBeGreaterThan(bar.top);
+  });
+});

@@ -73,8 +73,8 @@ require dirname(__DIR__, 3) . '/vendor/autoload.php';
 // One chart at several scales (gantt-views*).
 $views = static fn (): Gantt => Gantt::make('views')->label('Views')->today('2026-11-20')
     ->summary('p1', 'Phase 1')
-    ->task('design', 'Design', '2026-11-02', '2026-11-13', progress: 37, parent: 'p1')
-    ->task('build', 'Build', '2026-11-16', '2026-12-04', depends: ['design'], color: 'success', parent: 'p1')
+    ->task('design', 'Design', '2026-11-02', '2026-11-13', progress: 37, parent: 'p1', planned: ['2026-10-28', '2026-11-10'])
+    ->task('build', 'Build', '2026-11-16', '2026-12-04', depends: ['design'], color: 'success', parent: 'p1', resources: ['Ada'])
     ->milestone('release', 'Release', '2026-12-07', depends: ['p1'], color: 'danger');
 
 $fixtures = [
@@ -539,6 +539,12 @@ $fixtures = [
         ->task('ui', 'UI', '2026-11-16', '2026-11-25', progress: 0, depends: ['api'], parent: 'build')
         ->milestone('release', 'Release', '2026-11-30', depends: ['p1'])
         ->updateUrl('/tasks/{id}')->createUrl('/tasks')->deleteUrl('/tasks/{id}'),
+
+    // Who works on the tasks, changeable.
+    'gantt-people' => Gantt::make('team')->label('Team')->today('2026-11-20')
+        ->task('design', 'Design', '2026-11-02', '2026-11-13', resources: ['Ada', 'Grace'], planned: ['2026-11-02', '2026-11-12'])
+        ->task('build', 'Build', '2026-11-16', '2026-11-27', depends: ['design'])
+        ->updateUrl('/tasks/{id}'),
 
     // Changeable tasks: week scale (10 px a day), from Monday 2026-11-02.
     'gantt-edit' => Gantt::make('plan')->label('Plan')->today('2026-11-20')

@@ -14,7 +14,10 @@
 //   and the result is announced; a refused change puts the task back. The form also renames
 //   the task; with Gantt::deleteUrl() it deletes it (after a confirmation), and with
 //   Gantt::createUrl() the Add a task form adds one: the server answers with its id, and the
-//   row is made from the <template> PHP drew.
+//   row is made from the <template> PHP drew. The circle after a bar is dragged onto another
+//   task, which then depends on it; the Change form's Depends on does the same (no loops).
+//   Who works on a task (its Resources cell, written after its bar) changes in its form too.
+//   A task's planned days stay: its Planned cell says how late it is after each change.
 
 import { confirmAction } from './action.js';
 
@@ -252,6 +255,9 @@ function initToggles(canvas, draw) {
   return () => canvas.removeEventListener('click', onClick);
 }
 
+// Names separated by commas, trimmed, without empty ones or twice the same.
+export const resourceList = (text) => [...new Set(text.split(',').map((name) => name.trim()).filter(Boolean))];
+
 // A row's progress from its third cell ("40%"), or null.
 const cellProgress = (row) => {
   const match = /^(\d+)%$/.exec(row.querySelectorAll('td')[2]?.textContent.trim() ?? '');
@@ -274,6 +280,10 @@ function createChart(options) {
       progress: row.dataset.progress === undefined ? cellProgress(row) : Number(row.dataset.progress),
       milestone: row.classList.contains('is-milestone'),
       summary: row.classList.contains('is-summary'),
+      depends: (row.dataset.depends ?? '').split(' ').filter(Boolean),
+      resources: row.querySelector('.caelrik-gantt-resources-cell')
+        ? resourceList(row.querySelector('.caelrik-gantt-resources-cell').textContent)
+        : null,
     };
   };
 
@@ -283,21 +293,34 @@ function createChart(options) {
     const svg = row.querySelector('.caelrik-gantt-row');
     const { dayWidth } = geometry;
     const x = state.start * dayWidth;
+    // The names after the bar go after its link circle, when it has one.
+    const gap = svg.querySelector('[data-edge="link"]') ? 16 : 6;
     const set = (selector, attributes) => {
       const shape = svg.querySelector(selector);
       Object.entries(attributes).forEach(([key, value]) => shape?.setAttribute(key, String(value)));
     };
+    // Its planned days: a thin bar under its own (they do not change).
+    if (row.dataset.planned) {
+      const [plannedStart, plannedEnd] = row.dataset.planned.split(' ').map((value) => toDay(value) - geometry.first);
+      set('.caelrik-gantt-planned', {
+        x: plannedStart * dayWidth + 1,
+        width: Math.max(2, (plannedEnd - plannedStart + 1) * dayWidth - 2),
+      });
+    }
     if (state.summary) {
       const left = x + 1;
       const right = x + Math.max(2, (state.end - state.start + 1) * dayWidth - 2) + 1;
       set('.caelrik-gantt-summary', { x: left, width: right - left });
       set('.caelrik-gantt-summary-start', { points: `${left},8 ${left + 7},8 ${left},20` });
       set('.caelrik-gantt-summary-end', { points: `${right - 7},8 ${right},8 ${right},20` });
+      set('[data-edge="link"]', { cx: right + 7 });
       return;
     }
     if (state.milestone) {
       const middle = x + dayWidth / 2;
       set('.caelrik-gantt-milestone', { points: `${middle},6 ${middle + 8},14 ${middle},22 ${middle - 8},14` });
+      set('[data-edge="link"]', { cx: middle + 15 });
+      set('.caelrik-gantt-resources', { x: middle + 8 + gap });
       return;
     }
     const width = Math.max(2, (state.end - state.start + 1) * dayWidth - 2);
@@ -308,6 +331,8 @@ function createChart(options) {
     set('[data-edge="end"]', { x: x + 1 + width - 4 });
     const tip = x + 1 + done;
     set('[data-edge="progress"]', { points: `${tip},21 ${tip + 5},27 ${tip - 5},27` });
+    set('[data-edge="link"]', { cx: x + 1 + width + 7 });
+    set('.caelrik-gantt-resources', { x: x + 1 + width + gap });
   };
 
   return { geometry, read, paint };
@@ -406,10 +431,13 @@ function initViews(element, canvas, options, chart, draw) {
     const states = rows.map((row) => [row, chart.read(row)]);
     const was = geometry.first;
     const tasks = states.filter(([, state]) => !state.summary);
+    // The tasks' days and their planned days.
+    const planned = rows.filter((row) => row.dataset.planned)
+      .flatMap((row) => row.dataset.planned.split(' ').map(toDay));
     const [from, to] = rangeOf(
       scale,
-      Math.min(...tasks.map(([, state]) => was + state.start)),
-      Math.max(...tasks.map(([, state]) => was + state.end)),
+      Math.min(...tasks.map(([, state]) => was + state.start), ...planned),
+      Math.max(...tasks.map(([, state]) => was + state.end), ...planned),
     );
     geometry.first = from;
     geometry.dayWidth = options.dayWidths[scale];
@@ -555,10 +583,97 @@ function initEditing(element, canvas, options, deps, draw, chart) {
         form.elements.progress.value = state.progress === null ? '' : String(state.progress);
       }
     }
+    // How late it is: its last day after its planned one.
+    const late = row.querySelector('.caelrik-gantt-late');
+    if (late && row.dataset.planned) {
+      const days = geometry.first + state.end - toDay(row.dataset.planned.split(' ')[1]);
+      late.textContent = days <= 0 ? '' : `, ${days === 1
+        ? labels.lateOne ?? '1 day late'
+        : fill(labels.late ?? '{days} days late', { days: String(days) })}`;
+    }
+    const cell = row.querySelector('.caelrik-gantt-resources-cell');
+    if (state.resources && cell && state.resources.join(', ') !== cell.textContent) {
+      cell.textContent = state.resources.join(', ');
+      const svg = row.querySelector('.caelrik-gantt-row');
+      let names = svg.querySelector('.caelrik-gantt-resources');
+      if (!names && state.resources.length > 0) {
+        names = svgElement('text', { class: 'caelrik-gantt-resources', y: 18 });
+        svg.append(names);
+      }
+      if (names) {
+        names.textContent = state.resources.join(', ');
+      }
+      paint(row, state);
+      if (form?.elements.resources) {
+        form.elements.resources.value = state.resources.join(', ');
+      }
+    }
+    if (state.depends && state.depends.join(' ') !== (row.dataset.depends ?? '')) {
+      if (state.depends.length > 0) {
+        row.dataset.depends = state.depends.join(' ');
+      } else {
+        delete row.dataset.depends;
+      }
+      showDepends();
+      if (form) {
+        listDepends(form);
+      }
+    }
     if (summaries) {
       summarize();
     }
     draw();
+  };
+
+  // Is `task` inside `summary` (at any level)?
+  const inside = (task, summary) => {
+    for (let parent = rowOf(task)?.dataset.parent; parent; parent = rowOf(parent)?.dataset.parent) {
+      if (parent === summary) {
+        return true;
+      }
+    }
+    return false;
+  };
+  // Does `task` wait for `other`, directly or through the tasks it depends on?
+  const waits = (task, other, seen = new Set()) => {
+    if (seen.has(task)) {
+      return false;
+    }
+    seen.add(task);
+    const depends = (rowOf(task)?.dataset.depends ?? '').split(' ').filter(Boolean);
+    return depends.includes(other) || depends.some((depend) => waits(depend, other, seen));
+  };
+  // May `task` depend on `other`? Not itself, not a summary it is in or a task in it, no loop.
+  const linkable = (task, other) => task !== other && !inside(task, other) && !inside(other, task)
+    && !waits(other, task);
+
+  // A Change form's Depends on: the tasks it may depend on now (they change), checked when it does.
+  const listDepends = (form) => {
+    const list = form.querySelector('.caelrik-gantt-depends-list');
+    const task = form.dataset.task;
+    if (!list) {
+      return;
+    }
+    const depends = (rowOf(task)?.dataset.depends ?? '').split(' ').filter(Boolean);
+    const boxes = [...canvas.querySelectorAll('tbody tr[data-task]')]
+      .filter((other) => other.dataset.task !== task && !inside(task, other.dataset.task)
+        && !inside(other.dataset.task, task))
+      .map((other) => {
+        const id = `${form.closest('[popover]').id}-depends-${other.dataset.task}`;
+        const box = document.createElement('div');
+        box.className = 'form-check';
+        const input = document.createElement('input');
+        Object.assign(input, {
+          type: 'checkbox', className: 'form-check-input', id, name: 'depends[]', value: other.dataset.task,
+        });
+        input.checked = depends.includes(other.dataset.task);
+        const label = document.createElement('label');
+        Object.assign(label, { className: 'form-check-label small', htmlFor: id });
+        label.textContent = other.dataset.name ?? other.dataset.task;
+        box.append(input, label);
+        return box;
+      });
+    list.replaceChildren(...boxes);
   };
 
   // Each summary from its tasks, the deepest first: its days span theirs, its progress is
@@ -613,6 +728,14 @@ function initEditing(element, canvas, options, deps, draw, chart) {
     if (after.name !== before.name) {
       body.append('name', after.name);
     }
+    if (after.resources && after.resources.join(', ') !== (before.resources ?? []).join(', ')) {
+      body.append('resources', after.resources.join(', '));
+    }
+    // The whole list, after an empty first value (it says the list was sent, even empty).
+    if (after.depends.join(' ') !== before.depends.join(' ')) {
+      body.append('depends[]', '');
+      after.depends.forEach((depend) => body.append('depends[]', depend));
+    }
     body.append('start', fromDay(geometry.first + after.start));
     if (!after.milestone) {
       body.append('end', fromDay(geometry.first + after.end));
@@ -644,7 +767,9 @@ function initEditing(element, canvas, options, deps, draw, chart) {
       row.removeAttribute('aria-busy');
     }
     if (ok) {
-      announce(describe(row, after));
+      announce(after.depends.join(' ') !== before.depends.join(' ') && same({ ...before, depends: [] }, { ...after, depends: [] })
+        ? describeDepends(row, after)
+        : describe(row, after));
     } else {
       show(row, before);
       const failed = fill(labels.failed ?? '{task} could not be changed. It is back as it was.', {
@@ -666,17 +791,47 @@ function initEditing(element, canvas, options, deps, draw, chart) {
     return ok;
   };
 
-  const same = (a, b) => a.name === b.name && a.start === b.start && a.end === b.end && a.progress === b.progress;
+  const same = (a, b) => a.name === b.name && a.start === b.start && a.end === b.end && a.progress === b.progress
+    && a.depends.join(' ') === b.depends.join(' ') && (a.resources ?? []).join(', ') === (b.resources ?? []).join(', ');
+  const describeDepends = (row, state) => (state.depends.length === 0
+    ? fill(labels.unlinked ?? '{task} depends on no task.', { task: state.name })
+    : fill(labels.linked ?? '{task} now depends on {depends}.', {
+      task: state.name,
+      depends: state.depends.map((id) => rowOf(id)?.dataset.name ?? id).join(', '),
+    }));
 
-  // Dragging a bar, one of its ends, its progress triangle, or a milestone.
+  // Dragging a bar, one of its ends, its progress triangle, a milestone, or a link (from the
+  // circle after a bar to another task, which then depends on it).
   let drag = null;
-  const finish = (cancel) => {
+  const draft = svgElement('path', { class: 'caelrik-gantt-link-draft' });
+  const finish = (cancel, event = null) => {
     if (!drag) {
       return;
     }
-    const { row, before, after } = drag;
+    const { row, before, after, mode } = drag;
     drag = null;
     element.classList.remove('is-dragging');
+    if (mode === 'link') {
+      draft.remove();
+      const target = event?.target?.closest?.('tbody tr[data-task]');
+      if (cancel || !target || !canvas.contains(target) || !target.querySelector(CHANGE_FORM)) {
+        return;
+      }
+      const task = target.dataset.task;
+      const source = row.dataset.task;
+      const was = read(target);
+      if (was.depends.includes(source)) {
+        return;
+      }
+      if (!linkable(task, source)) {
+        announce(fill(labels.loop ?? '{task} cannot depend on {other}.', {
+          task: was.name, other: row.dataset.name ?? source,
+        }));
+        return;
+      }
+      save(target, was, { ...was, depends: [...was.depends, source] });
+      return;
+    }
     if (cancel || same(before, after)) {
       paint(row, before);
       draw();
@@ -691,6 +846,16 @@ function initEditing(element, canvas, options, deps, draw, chart) {
     const { row, before, mode, origin, svg } = drag;
     const box = svg.getBoundingClientRect();
     const scale = box.width / Number(svg.getAttribute('width')) || 1;
+    if (mode === 'link') {
+      // A dashed line from the circle to the pointer, over the timeline.
+      const area = canvas.getBoundingClientRect();
+      const circle = row.querySelector('[data-edge="link"]').getBoundingClientRect();
+      const x = circle.left + circle.width / 2 - area.left;
+      const y = circle.top + circle.height / 2 - area.top;
+      draft.setAttribute('d', `M${x} ${y}L${event.clientX - area.left} ${event.clientY - area.top}`);
+      canvas.querySelector('.caelrik-gantt-arrows')?.append(draft);
+      return;
+    }
     if (mode === 'progress') {
       const left = before.start * geometry.dayWidth + 1;
       const width = Math.max(2, (before.end - before.start + 1) * geometry.dayWidth - 2);
@@ -703,7 +868,7 @@ function initEditing(element, canvas, options, deps, draw, chart) {
     paint(row, drag.after);
     draw();
   };
-  const onUp = () => finish(false);
+  const onUp = (event) => finish(false, event);
   const onKey = (event) => {
     if (event.key === 'Escape' && drag) {
       event.preventDefault();
@@ -786,12 +951,24 @@ function initEditing(element, canvas, options, deps, draw, chart) {
     if (!values) {
       return;
     }
+    const depends = form.querySelector('.caelrik-gantt-depends')
+      ? [...form.querySelectorAll('input[name="depends[]"]:checked')].map((input) => input.value)
+      : before.depends;
+    const loop = depends.find((depend) => !before.depends.includes(depend) && !linkable(row.dataset.task, depend));
+    if (loop) {
+      announce(fill(labels.loop ?? '{task} cannot depend on {other}.', {
+        task: before.name, other: rowOf(loop)?.dataset.name ?? loop,
+      }));
+      return;
+    }
     const after = {
       ...before,
       name: values.name ?? before.name,
       start: toDay(values.start) - geometry.first,
       end: toDay(values.end) - geometry.first,
       progress: before.milestone || values.progress === null ? before.progress : values.progress,
+      depends,
+      resources: form.elements.resources ? resourceList(form.elements.resources.value) : before.resources,
     };
     close(form);
     row.querySelector('.caelrik-gantt-change')?.focus();
@@ -902,6 +1079,7 @@ function initEditing(element, canvas, options, deps, draw, chart) {
       end: toDay(values.end) - geometry.first,
       progress: milestone ? null : values.progress,
       milestone,
+      resources: form.elements.resources ? resourceList(form.elements.resources.value) : null,
     });
     close(form);
     form.reset();
@@ -914,6 +1092,15 @@ function initEditing(element, canvas, options, deps, draw, chart) {
       },
     }));
   };
+
+  // Each Change form lists the tasks it may depend on when it opens.
+  const onToggle = (event) => {
+    const form = event.target.querySelector?.(CHANGE_FORM);
+    if (form && event.target.matches?.('.caelrik-gantt-form') && element.contains(form)) {
+      listDepends(form);
+    }
+  };
+  element.addEventListener('toggle', onToggle, true);
 
   const onSubmit = (event) => {
     const form = event.target.closest?.('form');
@@ -940,5 +1127,6 @@ function initEditing(element, canvas, options, deps, draw, chart) {
     document.removeEventListener('pointercancel', onUp);
     document.removeEventListener('keydown', onKey);
     element.removeEventListener('submit', onSubmit);
+    element.removeEventListener('toggle', onToggle, true);
   };
 }

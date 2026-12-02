@@ -288,6 +288,67 @@ describe('gantt changes', () => {
     expect(await said()).toBe('The task could not be added.');
   });
 
+  test('a link is drawn from the circle after a bar onto another task, which then depends on it', async () => {
+    const circle = shape('design', '[data-edge="link"]');
+    pointer('pointerdown', circle, 100);
+    pointer('pointermove', document, 300);
+    expect(element.querySelector('.caelrik-gantt-arrows .caelrik-gantt-link-draft')).not.toBeNull();
+    pointer('pointerup', shape('release', '.caelrik-gantt-milestone'), 300);
+    expect(element.querySelector('.caelrik-gantt-link-draft')).toBeNull();
+    expect(row('release').dataset.depends).toBe('build design');
+    expect(depends('release')).toBe('Build <api>, Design');
+    expect(element.querySelector('.caelrik-gantt-link[data-from="design"][data-to="release"]')).not.toBeNull();
+    await flush();
+    expect([...fetch.mock.calls[0][1].body.entries()].filter(([key]) => key === 'depends[]').map(([, value]) => value))
+      .toEqual(['', 'build', 'design']);
+    expect(await said()).toBe('Release now depends on Build <api>, Design.');
+
+    // A loop is refused: Design would wait for Release, which waits for Design.
+    pointer('pointerdown', shape('release', '[data-edge="link"]'), 100);
+    pointer('pointerup', shape('design', '.caelrik-gantt-bar'), 50);
+    expect(row('design').dataset.depends).toBeUndefined();
+    expect(await said()).toBe('Design cannot depend on Release.');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("the Change form's Depends on adds and removes links without dragging", async () => {
+    const form = row('build').querySelector('form[data-task]');
+    form.querySelector('input[value="design"]').checked = false;
+    submit(form);
+    expect(row('build').dataset.depends).toBeUndefined();
+    expect(depends('build')).toBe('');
+    expect(element.querySelector('.caelrik-gantt-link[data-to="build"]')).toBeNull();
+    await flush();
+    expect([...fetch.mock.calls[0][1].body.entries()].filter(([key]) => key === 'depends[]').map(([, value]) => value))
+      .toEqual(['']);
+    expect(await said()).toBe('Build <api> depends on no task.');
+
+    // A loop is refused here too: Design would wait for Release, which waits for Build.
+    form.querySelector('input[value="design"]').checked = true;
+    submit(form);
+    await flush();
+    const design = row('design').querySelector('form[data-task]');
+    design.querySelector('input[value="release"]').checked = true;
+    submit(design);
+    expect(await said()).toBe('Design cannot depend on Release.');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('when a form opens it lists the tasks there are now', async () => {
+    fetch.mockResolvedValueOnce(reply(201, { id: 'qa' }));
+    const add = element.querySelector('form[data-caelrik-gantt-add]');
+    add.elements.name.value = 'Testing';
+    add.elements.start.value = '2026-11-23';
+    add.elements.end.value = '2026-11-27';
+    submit(add);
+    await flush();
+    const popover = row('design').querySelector('[popover]');
+    popover.dispatchEvent(new Event('toggle'));
+    expect([...popover.querySelectorAll('.caelrik-gantt-depends-list label')].map((label) => label.textContent))
+      .toEqual(['Build <api>', 'Release', 'Testing']);
+    expect(popover.querySelector('input[value="qa"]').id).toBe('plan-change-design-depends-qa');
+  });
+
   test('the Change form sends the same change without dragging, and checks it first', async () => {
     const form = row('design').querySelector('form');
     form.elements.start.value = '2026-11-09';
@@ -472,6 +533,50 @@ describe('gantt views', () => {
     expect(changes).toEqual([]);
     element.querySelector('[data-scale="month"]').click();
     expect(cells()).toEqual(before);
+    api.destroy();
+  });
+});
+
+describe('gantt resources', () => {
+  test('who works on a task changes in its form: its cell and the names after its bar follow', async () => {
+    const element = loadFixture('gantt-people');
+    element.querySelectorAll('.caelrik-gantt-row').forEach((svg) => {
+      svg.getBoundingClientRect = () => ({ left: 0, width: Number(svg.getAttribute('width')) });
+    });
+    const fetch = jest.fn(async () => reply(200));
+    const api = initGantt(element, readOptions(element), { fetch });
+    const row = (id) => element.querySelector(`tbody tr[data-task="${id}"]`);
+    const names = (id) => row(id).querySelector('.caelrik-gantt-resources');
+
+    const form = row('build').querySelector('form[data-task]');
+    form.elements.resources.value = 'Linus, , Ada, Linus';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(row('build').querySelector('.caelrik-gantt-resources-cell').textContent).toBe('Linus, Ada');
+    // Build: days 14 to 25, its bar from x 141, 118 wide; its names 16 px after (its link circle).
+    expect(names('build').textContent).toBe('Linus, Ada');
+    expect(names('build').getAttribute('x')).toBe('275');
+    expect(form.elements.resources.value).toBe('Linus, Ada');
+    await flush();
+    expect(Object.fromEntries(fetch.mock.calls[0][1].body)).toMatchObject({ resources: 'Linus, Ada' });
+
+    // The names follow a moved bar.
+    const bar = row('design').querySelector('.caelrik-gantt-bar');
+    bar.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100 }));
+    document.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 120 }));
+    document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 120 }));
+    expect(names('design').getAttribute('x')).toBe('155');
+    await flush();
+    expect(Object.fromEntries(fetch.mock.calls[1][1].body).resources).toBeUndefined();
+
+    // Its planned days stay; how late it is follows: planned to Nov 12, it now ends Nov 15.
+    const late = row('design').querySelector('.caelrik-gantt-late');
+    expect(late.textContent).toBe(', 3 days late');
+    expect(row('design').querySelector('.caelrik-gantt-planned').getAttribute('x')).toBe('1');
+    bar.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100 }));
+    document.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 70 }));
+    document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 70 }));
+    // Back to the chart's first day, Nov 2 to Nov 13: one day after its plan.
+    expect(late.textContent).toBe(', 1 day late');
     api.destroy();
   });
 });
