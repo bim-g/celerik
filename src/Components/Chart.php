@@ -8,18 +8,21 @@ use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Arr;
 use Caelrik\Ui\Support\Html;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Chart backed by Apache ECharts.
  *
  * Data is either embedded (labels() + dataset(), or fromRows()) or loaded from an
- * endpoint with url(); the endpoint returns `{"data": $chart->toData()}`.
+ * endpoint with url(); the endpoint returns `{"data": $chart->toData()}`. With refresh(),
+ * it is loaded again every few seconds; Caelrik.updateChart() gives it new data from the
+ * page's own script. The type gauge is ECharts' gauge: a value on a dial.
  * A visually hidden data table is rendered as the text alternative (WCAG 1.1.1).
  * Colors follow Bootstrap and the color mode, or an ECharts theme (theme()).
  */
 final class Chart extends Component
 {
-    public const TYPES = ['line', 'bar', 'pie', 'doughnut', 'radar', 'polarArea', 'scatter', 'bubble'];
+    public const TYPES = ['line', 'bar', 'pie', 'doughnut', 'radar', 'polarArea', 'scatter', 'bubble', 'gauge'];
 
     public const RENDERERS = ['svg', 'canvas'];
 
@@ -40,6 +43,8 @@ final class Chart extends Component
     private array $datasets = [];
 
     private ?string $url = null;
+
+    private ?int $refresh = null;
 
     private string $title = 'Chart';
 
@@ -132,6 +137,21 @@ final class Chart extends Component
     public function url(string $url): self
     {
         $this->url = $url;
+
+        return $this;
+    }
+
+    /**
+     * Loads the data again from url() every $seconds (not while the page is hidden), for live
+     * figures: the chart moves to the new values and its data table follows. A dataset's own
+     * options (dataset()'s third argument: a gauge's min, max, format...) are kept.
+     */
+    public function refresh(int $seconds): self
+    {
+        if ($seconds < 1) {
+            throw new InvalidArgumentException('A chart refreshes every second at most.');
+        }
+        $this->refresh = $seconds;
 
         return $this;
     }
@@ -236,8 +256,10 @@ final class Chart extends Component
     {
         return array_filter([
             'type' => $this->type,
-            'data' => $this->url === null ? $this->toData() : null,
+            // With url(), the datasets given here are the first values, and their options stay.
+            'data' => $this->url === null || $this->datasets !== [] ? $this->toData() : null,
             'url' => $this->url,
+            'refresh' => $this->refresh,
             'title' => $this->showTitle ? $this->title : null,
             'height' => $this->height,
             'patterns' => $this->patterns,
@@ -252,6 +274,9 @@ final class Chart extends Component
 
     public function render(): string
     {
+        if ($this->refresh !== null && $this->url === null) {
+            throw new LogicException(sprintf('Chart "%s": refresh() needs url().', $this->id));
+        }
         $surface = Html::tag('div', [
             'class' => 'caelrik-chart__surface',
             'role' => 'img',
@@ -285,11 +310,12 @@ final class Chart extends Component
     }
 
     /**
-     * Text alternative for screen readers. Charts loaded from a URL get theirs from the JS wrapper.
+     * Text alternative for screen readers, from the datasets given here. Charts loaded from a
+     * URL get theirs (again) from the JS wrapper.
      */
     private function dataTable(): string
     {
-        if ($this->url !== null || $this->datasets === []) {
+        if ($this->datasets === []) {
             return '';
         }
 

@@ -31,10 +31,18 @@
 // answered here with a message, and nothing is saved.
 (function () {
   var send = window.fetch.bind(window);
+  var liveValue = 42;
   window.fetch = function (resource, init) {
     var url = new URL(typeof resource === 'string' ? resource : resource.url, window.location.href);
     if (url.pathname.indexOf('/demo-api/') === -1) {
       return send(resource, init);
+    }
+    // A live chart (Chart::url()->refresh()): a value that moves a little each time.
+    if (url.pathname.indexOf('/demo-api/chart/') !== -1) {
+      liveValue = Math.max(5, Math.min(95, liveValue + Math.round((Math.random() - 0.5) * 30)));
+      return Promise.resolve(new Response(JSON.stringify({
+        data: { labels: ['CPU'], datasets: [{ label: 'Load', data: [liveValue] }] },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
     // A grid cell edit (Grid::inlineEdit()), a new grid row (Grid::addRows()) or a board move
     // is accepted quietly: the component announces it.

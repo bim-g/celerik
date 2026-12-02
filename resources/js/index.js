@@ -76,10 +76,17 @@ document.addEventListener('submit', (event) => {
   }
 });
 
+// Gives a chart new data, e.g. from a WebSocket: Caelrik.updateChart('cpu', {labels: ['CPU'],
+// datasets: [{label: 'Load', data: [81]}]}). It moves to it, and its data table follows.
+function updateChart(target, data) {
+  const element = typeof target === 'string' ? document.getElementById(target) : target;
+  element?.dispatchEvent(new CustomEvent('caelrik:data', { detail: data }));
+}
+
 // Registers an ECharts theme for Chart::theme('name'), before or after charts load:
 // Caelrik.registerChartTheme('brand', {color: ['#0b5', '#e60']}).
 const Caelrik = {
-  register, init, notify, registerChartTheme,
+  register, init, notify, registerChartTheme, updateChart,
 };
 window.Caelrik = Caelrik;
 

@@ -1,5 +1,5 @@
 import {
-  buildChartOption, buildSeries, chartShape, LINE_DASHES, needsExtras, renderDataTable, SYMBOLS,
+  buildChartOption, buildSeries, chartShape, LINE_DASHES, needsExtras, renderDataTable, SYMBOLS, withOwnOptions,
 } from '../../resources/js/chart-config.js';
 import {
   colorMode, pickTheme, registerChartTheme, registeredThemes, resolveTheme, unwrapTheme,
@@ -226,5 +226,56 @@ describe('chart themes', () => {
     expect(await resolveTheme('nope', { register: jest.fn(), loaders: {} })).toBeNull();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('"nope"'));
     warn.mockRestore();
+  });
+});
+
+describe('chart gauge', () => {
+  const data = (values, options = {}) => ({
+    labels: ['CPU'],
+    datasets: [{ label: 'Load', data: values, ...options }],
+  });
+
+  test('a gauge per dataset: its value on a dial, named by its label, in the page colors', () => {
+    const [series] = buildSeries(data([72], { max: 200, detail: { formatter: '{value}%' } }), 'gauge', { theme });
+    expect(series).toMatchObject({
+      type: 'gauge',
+      name: 'Load',
+      center: ['50%', '58%'],
+      radius: '75%',
+      max: 200,
+      data: [{ name: 'CPU', value: 72 }],
+      axisLine: { lineStyle: { color: [[1, '#dee2e6']] } },
+      axisLabel: { color: '#6c757d' },
+      title: { color: '#6c757d' },
+      // The dataset's own options win, the rest stays.
+      detail: { formatter: '{value}%', valueAnimation: true, color: '#212529' },
+      progress: { show: true },
+    });
+  });
+
+  test('several gauges stand side by side', () => {
+    const series = buildSeries({
+      labels: ['Now'],
+      datasets: [{ label: 'CPU', data: [72] }, { label: 'Memory', data: [41] }, { label: 'Disk', data: [93] }],
+    }, 'gauge');
+    expect(series.map((item) => item.center[0])).toEqual(['17%', '50%', '83%']);
+    expect(series[0].radius).toBe('32%');
+  });
+
+  test('a gauge chart has no axes nor legend, is square, and loads the extras chunk', () => {
+    const option = buildChartOption({ type: 'gauge', data: data([72]) });
+    expect(option.xAxis).toBeUndefined();
+    expect(option.legend.show).toBe(false);
+    expect(option.tooltip.trigger).toBe('item');
+    expect(chartShape('gauge')).toBe('square');
+    expect(needsExtras({ type: 'gauge', data: data([72]) })).toBe(true);
+  });
+
+  test("new data keeps each dataset's options from PHP, by position", () => {
+    const previous = data([72], { min: 0, max: 200, detail: { formatter: '{value} ms' } });
+    expect(withOwnOptions(data([81]), previous)).toEqual(data([81], { min: 0, max: 200, detail: { formatter: '{value} ms' } }));
+    // The new data's own options win; a dataset the PHP chart did not have keeps none.
+    expect(withOwnOptions({ labels: ['A'], datasets: [{ label: 'X', data: [1], max: 10 }, { label: 'Y', data: [2] }] }, previous))
+      .toEqual({ labels: ['A'], datasets: [{ label: 'X', data: [1], min: 0, max: 10, detail: { formatter: '{value} ms' } }, { label: 'Y', data: [2] }] });
   });
 });

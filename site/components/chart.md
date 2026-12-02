@@ -76,6 +76,31 @@ These types and components are in a second chunk (about 95 KB gzipped), which on
 
 A chart drawn from its own series has no automatic data table: add a table of the same numbers to the page (it can be `visually-hidden`), as the text alternative.
 
+## Gauges and live data
+
+A gauge is ECharts' own: a value on a dial, with its needle, its scale and a moving number. `refresh()` loads the chart's data again every few seconds from `url()`: the dial moves to each new value, and the data table follows. This one is answered by the documentation itself.
+
+<Demo name="chart-gauge" :min-height="340" />
+
+<<< @/demos/chart-gauge.php
+
+```php
+Chart::make('cpu')->type('gauge')->title('CPU load', true)
+    ->labels(['CPU'])                                   // the value's name, under it
+    ->dataset('Load', [72], [                           // its first value, and ECharts' gauge options
+        'min' => 0, 'max' => 100,
+        'detail' => ['formatter' => '{value}%'],
+    ])
+    ->url('/stats/cpu')                                 // {"data": {"labels": ["CPU"], "datasets": [{"label": "Load", "data": [81]}]}}
+    ->refresh(5);                                       // every 5 seconds, not while the page is hidden
+```
+
+- **One gauge per dataset**, side by side, each named by its label. A dataset's third argument is ECharts' gauge series options (`min`, `max`, `startAngle`, `detail`, `pointer`, `progress`, `axisLine`...): they stay when new data arrives.
+- **With `url()`**, the datasets given in PHP are the first values (and the data table's), until the endpoint answers.
+- **From your own script** (a WebSocket, a form): `Caelrik.updateChart('cpu', {labels: ['CPU'], datasets: [{label: 'Load', data: [81]}]})`. Any chart takes new data this way.
+- The new value is animated, unless the user asked for less motion. Each new value is in the data table (for screen readers), but not announced: a value that changes every few seconds would interrupt them all the time.
+- Without JavaScript, a gauge is its data table only. For a gauge drawn in PHP (no JavaScript, a `meter` that says its band and target), see [Gauges and sparklines](./gauge).
+
 ## Themes
 
 Without a theme, charts use Caelrik's palette (`--caelrik-chart-1` to `6`), Bootstrap's text and grid colors and the page's font, in light and dark mode. `theme()` uses an ECharts theme instead:

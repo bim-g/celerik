@@ -6,6 +6,7 @@ namespace Caelrik\Ui\Tests\Components;
 
 use Caelrik\Ui\Components\Chart;
 use InvalidArgumentException;
+use LogicException;
 use PHPUnit\Framework\TestCase;
 
 final class ChartTest extends TestCase
@@ -129,5 +130,36 @@ final class ChartTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         Chart::make()->renderer('webgl');
+    }
+
+    public function testAGaugeThatRefreshesFromItsUrl(): void
+    {
+        $chart = Chart::make('cpu')->type('gauge')->title('CPU load')
+            ->labels(['CPU'])->dataset('Load', [72], ['max' => 200, 'detail' => ['formatter' => '{value}%']])
+            ->url('/stats/cpu')->refresh(5);
+        $options = $chart->toArray();
+
+        self::assertSame('gauge', $options['type']);
+        self::assertSame('/stats/cpu', $options['url']);
+        self::assertSame(5, $options['refresh']);
+        // Its first value, and its dataset's options, which stay when new data arrives.
+        self::assertSame([
+            'labels' => ['CPU'],
+            'datasets' => [['label' => 'Load', 'data' => [72], 'max' => 200, 'detail' => ['formatter' => '{value}%']]],
+        ], $options['data']);
+        // Its data table says the first value; the script writes it again after each load.
+        self::assertStringContainsString('<th scope="row">CPU</th><td>72</td>', $chart->render());
+    }
+
+    public function testRefreshNeedsAUrlAndAtLeastASecond(): void
+    {
+        try {
+            Chart::make('cpu')->type('gauge')->labels(['CPU'])->dataset('Load', [72])->refresh(5)->render();
+            self::fail('Rendered a refresh without url().');
+        } catch (LogicException) {
+            self::addToAssertionCount(1);
+        }
+        $this->expectException(InvalidArgumentException::class);
+        Chart::make('cpu')->refresh(0);
     }
 }
