@@ -288,6 +288,67 @@ describe('gantt changes', () => {
     expect(await said()).toBe('The task could not be added.');
   });
 
+  test('a link is drawn from the circle after a bar onto another task, which then depends on it', async () => {
+    const circle = shape('design', '[data-edge="link"]');
+    pointer('pointerdown', circle, 100);
+    pointer('pointermove', document, 300);
+    expect(element.querySelector('.caelrik-gantt-arrows .caelrik-gantt-link-draft')).not.toBeNull();
+    pointer('pointerup', shape('release', '.caelrik-gantt-milestone'), 300);
+    expect(element.querySelector('.caelrik-gantt-link-draft')).toBeNull();
+    expect(row('release').dataset.depends).toBe('build design');
+    expect(depends('release')).toBe('Build <api>, Design');
+    expect(element.querySelector('.caelrik-gantt-link[data-from="design"][data-to="release"]')).not.toBeNull();
+    await flush();
+    expect([...fetch.mock.calls[0][1].body.entries()].filter(([key]) => key === 'depends[]').map(([, value]) => value))
+      .toEqual(['', 'build', 'design']);
+    expect(await said()).toBe('Release now depends on Build <api>, Design.');
+
+    // A loop is refused: Design would wait for Release, which waits for Design.
+    pointer('pointerdown', shape('release', '[data-edge="link"]'), 100);
+    pointer('pointerup', shape('design', '.caelrik-gantt-bar'), 50);
+    expect(row('design').dataset.depends).toBeUndefined();
+    expect(await said()).toBe('Design cannot depend on Release.');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test("the Change form's Depends on adds and removes links without dragging", async () => {
+    const form = row('build').querySelector('form[data-task]');
+    form.querySelector('input[value="design"]').checked = false;
+    submit(form);
+    expect(row('build').dataset.depends).toBeUndefined();
+    expect(depends('build')).toBe('');
+    expect(element.querySelector('.caelrik-gantt-link[data-to="build"]')).toBeNull();
+    await flush();
+    expect([...fetch.mock.calls[0][1].body.entries()].filter(([key]) => key === 'depends[]').map(([, value]) => value))
+      .toEqual(['']);
+    expect(await said()).toBe('Build <api> depends on no task.');
+
+    // A loop is refused here too: Design would wait for Release, which waits for Build.
+    form.querySelector('input[value="design"]').checked = true;
+    submit(form);
+    await flush();
+    const design = row('design').querySelector('form[data-task]');
+    design.querySelector('input[value="release"]').checked = true;
+    submit(design);
+    expect(await said()).toBe('Design cannot depend on Release.');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('when a form opens it lists the tasks there are now', async () => {
+    fetch.mockResolvedValueOnce(reply(201, { id: 'qa' }));
+    const add = element.querySelector('form[data-caelrik-gantt-add]');
+    add.elements.name.value = 'Testing';
+    add.elements.start.value = '2026-11-23';
+    add.elements.end.value = '2026-11-27';
+    submit(add);
+    await flush();
+    const popover = row('design').querySelector('[popover]');
+    popover.dispatchEvent(new Event('toggle'));
+    expect([...popover.querySelectorAll('.caelrik-gantt-depends-list label')].map((label) => label.textContent))
+      .toEqual(['Build <api>', 'Release', 'Testing']);
+    expect(popover.querySelector('input[value="qa"]').id).toBe('plan-change-design-depends-qa');
+  });
+
   test('the Change form sends the same change without dragging, and checks it first', async () => {
     const form = row('design').querySelector('form');
     form.elements.start.value = '2026-11-09';

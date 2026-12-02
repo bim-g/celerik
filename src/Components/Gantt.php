@@ -77,8 +77,12 @@ final class Gantt extends Component
         'deleted' => '{task} deleted.',
         'addFailed' => 'The task could not be added.',
         'deleteFailed' => '{task} could not be deleted.',
-        'help' => 'Drag a bar to move its task, its ends to change its dates, and the triangle under it to change '
-            . 'its progress. Or use the Change button of the task.',
+        'help' => 'Drag a bar to move its task, its ends to change its dates, the triangle under it to change its '
+            . 'progress, and the circle after it onto another task, which then depends on it. Or use the Change '
+            . 'button of the task.',
+        'linked' => '{task} now depends on {depends}.',
+        'unlinked' => '{task} depends on no task.',
+        'loop' => '{task} cannot depend on {other}.',
         'changed' => '{task}: {start} to {end}, {progress} done.',
         'changedDates' => '{task}: {start} to {end}.',
         'changedMilestone' => '{task}: {start}.',
@@ -332,7 +336,9 @@ final class Gantt extends Component
     /**
      * Reads a change the browser sent ($_POST): a start date, an end date on or after it
      * (the start's day when there is none: a milestone), a progress from 0 to 100 (null when
-     * none was sent), and a name (null when none was sent: a change made by dragging).
+     * none was sent), a name (null when none was sent: a change made by dragging), and the
+     * ids of the tasks it depends on (`depends[]`; null when not sent). Check that they are
+     * yours, and that they make no loop.
      *
      * @param array<string, mixed> $input
      * @throws InvalidTaskChange With a message for the user (answer it with a 422).
@@ -341,8 +347,24 @@ final class Gantt extends Component
     {
         [$start, $end] = $this->readDates($input, false);
         $name = array_key_exists('name', $input) ? $this->readName($input['name']) : null;
+        $depends = null;
+        if (array_key_exists('depends', $input)) {
+            if (!is_array($input['depends'])) {
+                throw new InvalidTaskChange($this->labels['invalid']);
+            }
+            $depends = [];
+            foreach ($input['depends'] as $depend) {
+                if (!is_string($depend) || strlen($depend) > 200) {
+                    throw new InvalidTaskChange($this->labels['invalid']);
+                }
+                // The form's first value is empty: it says the list was sent, even with none checked.
+                if ($depend !== '' && !in_array($depend, $depends, true)) {
+                    $depends[] = $depend;
+                }
+            }
+        }
 
-        return new TaskChange($start, $end, $this->readProgress($input['progress'] ?? null), $name);
+        return new TaskChange($start, $end, $this->readProgress($input['progress'] ?? null), $name, $depends);
     }
 
     /**
@@ -395,7 +417,7 @@ final class Gantt extends Component
             'labels' => $this->updateUrl === null ? null : array_intersect_key($this->labels, array_flip([
                 'changed', 'changedDates', 'changedMilestone', 'failed', 'invalid', 'change', 'deleteTask',
                 'confirmDelete', 'delete', 'cancel', 'added', 'deleted', 'addFailed', 'deleteFailed', 'milestone',
-                'inSummary',
+                'inSummary', 'linked', 'unlinked', 'loop',
             ])),
         ], static fn (mixed $value): bool => $value !== null);
     }
@@ -649,7 +671,7 @@ final class Gantt extends Component
             ], '') . Html::tag('polygon', [
                 'class' => 'caelrik-gantt-summary-end ' . $class,
                 'points' => sprintf('%s,8 %s,8 %s,20', self::n($right - 7), self::n($right), self::n($right)),
-            ], '');
+            ], '') . ($editable ? $this->linkHandle($right) : '');
         } elseif ($task['milestone']) {
             $cx = $x + $dayWidth / 2;
             $mid = self::ROW / 2;
@@ -667,7 +689,7 @@ final class Gantt extends Component
                     $mid,
                 ),
                 'data-task' => $id,
-            ], '');
+            ], '') . ($editable ? $this->linkHandle($cx + 8) : '');
         } else {
             $shape = Html::tag('rect', [
                 'class' => 'caelrik-gantt-bar ' . $class,
@@ -796,6 +818,21 @@ final class Gantt extends Component
                 self::ROW - 1,
             ),
             'data-edge' => 'progress',
+        ], '') . $this->linkHandle($x + 1 + $width);
+    }
+
+    /**
+     * The circle after a bar (or a milestone, or a summary), dragged onto another task to
+     * make it depend on this one. For the pointer: the Change form's Depends on does the same.
+     */
+    private function linkHandle(float $right): string
+    {
+        return Html::tag('circle', [
+            'class' => 'caelrik-gantt-link-handle',
+            'cx' => self::n($right + 7),
+            'cy' => (string) (self::ROW / 2),
+            'r' => '4',
+            'data-edge' => 'link',
         ], '');
     }
 
@@ -823,6 +860,7 @@ final class Gantt extends Component
             $fields .= $field('start', $this->labels['date'], 'date', $task['start']->format('Y-m-d'), [
                 'required' => true,
             ]);
+            $fields .= $this->dependsField($popover, $id, $task['depends']);
         } else {
             $fields .= $field('start', $this->labels['start'], 'date', $task['start']->format('Y-m-d'), [
                 'required' => true,
@@ -833,7 +871,7 @@ final class Gantt extends Component
                 'max' => '100',
                 'step' => '1',
                 'inputmode' => 'numeric',
-            ]);
+            ]) . $this->dependsField($popover, $id, $task['depends']);
         }
 
         return Html::tag('button', [
@@ -859,6 +897,52 @@ final class Gantt extends Component
                 . Html::tag('button', ['type' => 'submit', 'class' => 'btn btn-primary btn-sm'], Html::escape(
                     $this->labels['save'],
                 ))) . $this->deleteForm($id, $task['name']));
+    }
+
+    /**
+     * The tasks a task may depend on, checked when it does: all but itself, the summaries it
+     * is in and its own tasks. The script lists them again when the form opens (tasks may have
+     * been added, renamed or deleted). The empty first value says the list was sent.
+     *
+     * @param list<string> $depends
+     */
+    private function dependsField(string $form, string $id, array $depends): string
+    {
+        $inside = function (string $task, string $summary): bool {
+            $parent = $this->tasks[$task]['parent'] ?? null;
+            while ($parent !== null) {
+                if ($parent === $summary) {
+                    return true;
+                }
+                $parent = $this->tasks[$parent]['parent'];
+            }
+
+            return false;
+        };
+        $boxes = '';
+        foreach ($this->tasks as $other => $task) {
+            if ($other === $id || $inside($id, $other) || $inside($other, $id)) {
+                continue;
+            }
+            $boxes .= Html::tag('div', ['class' => 'form-check'], Html::tag('input', [
+                'type' => 'checkbox',
+                'class' => 'form-check-input',
+                'id' => $form . '-depends-' . $other,
+                'name' => 'depends[]',
+                'value' => $other,
+                'checked' => in_array($other, $depends, true),
+            ]) . Html::tag('label', [
+                'class' => 'form-check-label small',
+                'for' => $form . '-depends-' . $other,
+            ], Html::escape($task['name'])));
+        }
+
+        return Html::tag('fieldset', ['class' => 'caelrik-gantt-depends mb-3'], Html::tag(
+            'legend',
+            ['class' => 'form-label small mb-1'],
+            Html::escape($this->labels['depends']),
+        ) . Html::tag('input', ['type' => 'hidden', 'name' => 'depends[]', 'value' => ''])
+            . Html::tag('div', ['class' => 'caelrik-gantt-depends-list'], $boxes));
     }
 
     /**

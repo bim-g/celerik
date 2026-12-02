@@ -60,17 +60,17 @@ $gantt = Gantt::make('launch')
 
 With `updateUrl()`, each task can be changed:
 
-- **By dragging**: the bar moves its task (by whole days, its length kept), its left and right ends change its first and last day, and the triangle under the bar changes its progress. A milestone's diamond moves it. Escape cancels a drag.
-- **With the Change button** of its row: a small form with its name, start, end and progress (a milestone has one date). It does the same from the keyboard, and with one click or tap instead of a drag, and renames the task. It opens in the browser's own popover, so it is never cut by the table and works without JavaScript.
+- **By dragging**: the bar moves its task (by whole days, its length kept), its left and right ends change its first and last day, and the triangle under the bar changes its progress. A milestone's diamond moves it. The circle after a bar (or a diamond, or a summary) is dragged onto another task, which then depends on it. Escape cancels a drag.
+- **With the Change button** of its row: a small form with its name, start, end and progress (a milestone has one date), and the tasks it depends on (Depends on, a list of checkboxes). It does the same from the keyboard, and with one click or tap instead of a drag, and renames the task. It opens in the browser's own popover, so it is never cut by the table and works without JavaScript.
 
-The row's dates, its progress, its bar and the arrows follow at once. The change is sent to `updateUrl()` ({id} is the task's id) as a form-encoded POST: `name` (only when it changed), `start` and `end` (`Y-m-d`, both days included; only `start` for a milestone), `progress` (0 to 100, when the task has one), `_method` and the CSRF token, in the form and in the `X-CSRF-TOKEN` header. Read it with `taskChange()`:
+The row's dates, its progress, its bar and the arrows follow at once. The change is sent to `updateUrl()` ({id} is the task's id) as a form-encoded POST: `name` (only when it changed), `depends[]` (only when they changed: an empty first value, then the ids of all the tasks it depends on), `start` and `end` (`Y-m-d`, both days included; only `start` for a milestone), `progress` (0 to 100, when the task has one), `_method` and the CSRF token, in the form and in the `X-CSRF-TOKEN` header. Read it with `taskChange()`:
 
 ```php
 use Caelrik\Ui\Data\InvalidTaskChange;
 
 // PATCH /tasks/{id}
 try {
-    $change = $gantt->taskChange($_POST);      // start, end (DateTimeImmutable), progress (?int), name (?string)
+    $change = $gantt->taskChange($_POST);      // start, end, progress (?int), name (?string), depends (?list)
     if ($change->start < $designEnd) {
         throw new InvalidTaskChange('Build cannot start before the design is done.');
     }
@@ -87,11 +87,13 @@ if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'XMLHttpRequest') {
 }
 ```
 
-`taskChange()` refuses (`InvalidTaskChange`) a date that is not `Y-m-d`, an end before the start, a progress that is not 0 to 100 and an empty name (or one over 200 characters). Your own rules throw it too. A refused change, or a failed request, puts the task back as it was, and the message is read. Each change fires `caelrik:taskchange` on the chart, with `{id, start, end, progress, ok}`.
+`taskChange()` refuses (`InvalidTaskChange`) a date that is not `Y-m-d`, an end before the start, a progress that is not 0 to 100 and an empty name (or one over 200 characters). `$change->depends` is null when the dependencies were not sent, a list (maybe empty) when they were: check that its ids are your tasks'.
+
+- **Dependencies** cannot make a loop (a task waiting for itself, through others), nor link a summary and a task in it: the browser refuses them and says why. Check them on the server too. The Depends on list is made again when a form opens, so it names the tasks there are then. Your own rules throw it too. A refused change, or a failed request, puts the task back as it was, and the message is read. Each change fires `caelrik:taskchange` on the chart, with `{id, start, end, progress, ok}`.
 
 - **Dates written by the browser** after a change follow `dateFormat()` with these letters: `d j D l N w S F M m n Y y` (others are written as they are).
 - **The range** of the timeline is the tasks' days when the page is drawn: a bar is dragged within it. A date typed outside it is saved, and drawn once the page is loaded again.
-- **Texts** (`labels()`): `actions` (the column), `change` ("Change {task}"), `name`, `date` (a milestone's field), `save`, `help` (the sentence under the label), `changed`, `changedDates`, `changedMilestone` (what is read after a change), `failed` and `invalid`.
+- **Texts** (`labels()`): `actions` (the column), `change` ("Change {task}"), `name`, `date` (a milestone's field), `save`, `help` (the sentence under the label), `changed`, `changedDates`, `changedMilestone`, `linked`, `unlinked` (what is read after a change), `loop`, `failed` and `invalid`.
 
 ## Adding and deleting tasks
 

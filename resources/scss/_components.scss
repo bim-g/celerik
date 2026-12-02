@@ -2276,6 +2276,32 @@ html:not(.caelrik-js) .caelrik-chip-remove {
   fill: var(--bs-secondary-color);
 }
 
+// The circle after a bar: dragged onto another task, which then depends on it.
+.caelrik-gantt-link-handle {
+  cursor: crosshair;
+  fill: var(--bs-body-bg);
+  stroke: var(--bs-secondary-color);
+  stroke-width: 1.5;
+
+  &:hover {
+    fill: var(--bs-secondary-color);
+  }
+}
+
+// The link being drawn, from the circle to the pointer.
+.caelrik-gantt-link-draft {
+  fill: none;
+  stroke: var(--bs-primary-text-emphasis);
+  stroke-dasharray: 4 3;
+  stroke-width: 1.5;
+}
+
+// The Change form's Depends on: a list that scrolls when the chart has many tasks.
+.caelrik-gantt-depends-list {
+  max-height: 9rem;
+  overflow-y: auto;
+}
+
 .caelrik-gantt-table .caelrik-gantt-actions {
   padding-inline: 0.5rem;
   text-align: center;
@@ -2334,6 +2360,15 @@ html:not(.caelrik-js) .caelrik-chip-remove {
 
   .caelrik-gantt-progress-handle {
     fill: CanvasText;
+  }
+
+  .caelrik-gantt-link-handle {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .caelrik-gantt-link-draft {
+    stroke: Highlight;
   }
 
   .caelrik-gantt-scale text {

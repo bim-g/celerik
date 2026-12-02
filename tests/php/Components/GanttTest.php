@@ -286,6 +286,52 @@ final class GanttTest extends TestCase
         $this->launch()->scale('day')->views(['week', 'month'])->render();
     }
 
+    public function testDependenciesAreDrawnAndChecked(): void
+    {
+        $html = $this->phases()->updateUrl('/tasks/{id}')->render();
+
+        // A circle after each bar, diamond and summary, dragged onto another task.
+        self::assertStringContainsString(
+            '<circle class="caelrik-gantt-link-handle" cx="106" cy="14" r="4" data-edge="link"></circle>',
+            $html,
+        );
+        self::assertSame(7, substr_count($html, 'data-edge="link"'));
+
+        // Depends on, in API's form: not API itself, not the summaries it is in (Build,
+        // Phase 1); UI waits for it, and may still be listed (the browser refuses the loop).
+        preg_match('#<fieldset class="caelrik-gantt-depends mb-3">.*?</fieldset>#s', explode('plan-change-api"', $html, 3)[2], $api);
+        self::assertStringStartsWith(
+            '<fieldset class="caelrik-gantt-depends mb-3"><legend class="form-label small mb-1">Depends on</legend>'
+            . '<input type="hidden" name="depends[]" value=""><div class="caelrik-gantt-depends-list">',
+            $api[0],
+        );
+        preg_match_all('#value="([a-z0-9]+)"#', $api[0], $values);
+        self::assertSame(['release', 'design', 'ui', 'demo'], $values[1]);
+        // UI depends on API: checked in its form.
+        self::assertStringContainsString(
+            'id="plan-change-ui-depends-api" name="depends[]" value="api" checked>',
+            $html,
+        );
+    }
+
+    public function testATaskChangeReadsItsDependencies(): void
+    {
+        $gantt = Gantt::make('plan');
+        $read = static fn (array $depends): ?array => $gantt->taskChange(['start' => '2026-11-03'] + $depends)->depends;
+
+        self::assertNull($read([]));
+        self::assertSame([], $read(['depends' => ['']]));
+        self::assertSame(['design', 'api'], $read(['depends' => ['', 'design', 'api', 'design']]));
+        foreach ([['depends' => 'design'], ['depends' => [['design']]]] as $input) {
+            try {
+                $read($input);
+                self::fail('Accepted ' . json_encode($input));
+            } catch (InvalidTaskChange) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testAChartWithoutUpdateUrlHasNothingToChange(): void
     {
         $html = $this->launch()->render();

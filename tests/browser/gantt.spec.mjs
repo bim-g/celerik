@@ -344,3 +344,37 @@ test.describe('gantt views', () => {
     });
   }
 });
+
+test.describe('gantt dependencies', () => {
+  const status = (page) => page.locator('#plan [data-caelrik-gantt-status]');
+
+  test('a link is drawn from the circle after a bar onto another task', async ({ page }) => {
+    expect(await open(page)).toEqual([]);
+    const circle = page.locator('#plan tr[data-task="design"] [data-edge="link"]');
+    await circle.scrollIntoViewIfNeeded();
+    const from = await circle.boundingBox();
+    const to = await page.locator('#plan .caelrik-gantt-bar[data-task="qa"]').boundingBox();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 10, to.y + to.height / 2, { steps: 6 });
+    await expect(page.locator('#plan .caelrik-gantt-link-draft')).toHaveCount(1);
+    await page.mouse.up();
+    await expect(page.locator('#plan .caelrik-gantt-link-draft')).toHaveCount(0);
+    await expect(page.locator('#plan .caelrik-gantt-link[data-from="design"][data-to="qa"]')).toHaveCount(1);
+    await expect(page.locator('#plan tr[data-task="qa"] td').nth(3)).toHaveText('Build, Design');
+    await expect(status(page)).toHaveText('Testing now depends on Build, Design.');
+  });
+
+  test("the Change form's Depends on removes a link from the keyboard", async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Change Release' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Change Release' });
+    const group = dialog.getByRole('group', { name: 'Depends on' });
+    await expect(group.getByRole('checkbox', { name: 'Testing' })).toBeChecked();
+    await group.getByRole('checkbox', { name: 'Testing' }).focus();
+    await page.keyboard.press('Space');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('#plan .caelrik-gantt-link[data-to="release"]')).toHaveCount(0);
+    await expect(status(page)).toHaveText('Release depends on no task.');
+  });
+});
