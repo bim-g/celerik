@@ -29,7 +29,10 @@ return [
     Diagram::make('delivery')->label('Order 12, followed live')->direction('right')
         ->fromRows([
             ['id' => 'paid', 'text' => 'Order paid', 'shape' => 'terminal', 'next' => 'stock'],
-            ['id' => 'stock', 'text' => 'In stock?', 'shape' => 'decision', 'next' => ['pack' => 'Yes', 'wait' => 'No']],
+            [
+                'id' => 'stock', 'text' => 'In stock?', 'shape' => 'decision',
+                'next' => ['pack' => 'Yes', 'wait' => 'No'],
+            ],
             ['id' => 'wait', 'text' => 'Order from the supplier', 'color' => 'warning', 'next' => 'pack'],
             ['id' => 'pack', 'text' => 'Pack it', 'next' => 'ship'],
             ['id' => 'ship', 'text' => 'Ship it', 'next' => 'end'],
