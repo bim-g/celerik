@@ -226,7 +226,8 @@ final class Diagram extends Component
     /**
      * Steps and their arrows from rows (arrays, or objects with public properties), such as
      * database rows. The next field holds the step(s) it leads to: an id, a list of ids, or
-     * labelled arrows as [id => label] (['done' => 'Yes', 'form' => 'No']).
+     * labelled arrows as [id => label] (['done' => 'Yes', 'form' => 'No'], or [12 => 'Yes'] with
+     * numeric ids).
      *
      * @param iterable<array<string, mixed>|object> $rows
      */
@@ -258,9 +259,11 @@ final class Diagram extends Component
             );
             $targets = $field($next);
             if (is_array($targets)) {
+                // A list holds ids; any other array is [id => label], numeric ids included.
+                $labelled = !array_is_list($targets);
                 foreach ($targets as $key => $value) {
-                    $edges[] = is_string($key)
-                        ? [$step, $key, self::scalar($value)]
+                    $edges[] = $labelled
+                        ? [$step, (string) $key, self::scalar($value)]
                         : [$step, self::scalar($value) ?? '', null];
                 }
             } elseif (self::scalar($targets) !== null) {

@@ -175,6 +175,16 @@ final class DiagramTest extends TestCase
             ['key' => 3, 'title' => 'Right'],
         ], id: 'key', text: 'title', next: 'goes')->render();
         self::assertStringContainsString('Next: <a href="#b-step-2">Left</a> · Next: <a href="#b-step-3">Right</a>', $list);
+
+        // Labelled arrows with numeric ids, as saved from a database (json_decode() makes
+        // the keys integers).
+        $labelled = Diagram::make('c')->label('Numbers')->fromRows([
+            ['id' => 1, 'text' => 'Valid?', 'shape' => 'decision', 'next' => json_decode('{"2": "Yes", "3": "No"}', true)],
+            ['id' => 2, 'text' => 'Done'],
+            ['id' => 3, 'text' => 'Fix it', 'next' => [1 => null]],
+        ])->render();
+        self::assertStringContainsString('Yes: <a href="#c-step-2">Done</a> · No: <a href="#c-step-3">Fix it</a>', $labelled);
+        self::assertStringContainsString('Next: <a href="#c-step-1">Valid?</a>', $labelled);
     }
 
     public function testAStepWithAUrlIsALinkAndSelectableStepsAreMarked(): void

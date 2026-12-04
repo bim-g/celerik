@@ -20,6 +20,7 @@
             <li class="nav-item"><a class="nav-link" href="{{ route('caelrik.chart') }}">Chart</a></li>
             <li class="nav-item"><a class="nav-link" href="{{ route('caelrik.form') }}">Form</a></li>
             <li class="nav-item"><a class="nav-link" href="{{ route('caelrik.scheduler') }}">Scheduler</a></li>
+            <li class="nav-item"><a class="nav-link" href="{{ route('caelrik.diagram') }}">Diagram</a></li>
             <li class="nav-item"><a class="nav-link" href="{{ route('caelrik.article') }}">Article</a></li>
             <li class="nav-item"><a class="nav-link" href="{{ route('caelrik.ui') }}">Tabs &amp; modal</a></li>
             <li class="nav-item"><a class="nav-link" href="{{ route('caelrik.files') }}">Files</a></li>

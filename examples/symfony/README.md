@@ -1,6 +1,6 @@
 # Symfony example
 
-Drop-in files for a Symfony 7 web application, showing a server-side Grid (Doctrine), a Chart, a validated Form, an editable Scheduler, an article form with a rich text editor and uploads, and a page with Tabs, a Modal and Notifications.
+Drop-in files for a Symfony 7 web application, showing a server-side Grid (Doctrine), a Chart, a validated Form, an editable Scheduler, an editable Diagram, an article form with a rich text editor and uploads, and a page with Tabs, a Modal and Notifications.
 
 ## Setup
 
@@ -27,9 +27,9 @@ Copy the example files into the app:
 
 | From `examples/symfony/` | To the app |
 |---|---|
-| `src/Controller/CaelrikDemoController.php`, `CaelrikCalendarController.php`, `CaelrikArticleController.php`, `CaelrikUiController.php`, `CaelrikFilesController.php`, `CaelrikThemeController.php` | `src/Controller/` |
+| `src/Controller/CaelrikDemoController.php`, `CaelrikCalendarController.php`, `CaelrikDiagramController.php`, `CaelrikArticleController.php`, `CaelrikUiController.php`, `CaelrikFilesController.php`, `CaelrikThemeController.php` | `src/Controller/` |
 | `src/Twig/CaelrikThemeExtension.php` | `src/Twig/` |
-| `src/Entity/Product.php`, `Meeting.php` and their repositories | `src/Entity/`, `src/Repository/` |
+| `src/Entity/Product.php`, `Meeting.php`, `FlowStep.php` and their repositories | `src/Entity/`, `src/Repository/` |
 | `templates/caelrik/*.html.twig` | `templates/caelrik/` |
 
 Create the table and some data, for example with SQLite (`DATABASE_URL="sqlite:///%kernel.project_dir%/var/data.db"`):
@@ -49,7 +49,7 @@ composer require studio-42/elfinder
 mkdir -p public/elfinder && cp -r vendor/studio-42/elfinder/{css,img,js,sounds} public/elfinder/
 ```
 
-Then open `/caelrik/grid`, `/caelrik/chart`, `/caelrik/form`, `/caelrik/scheduler`, `/caelrik/article`, `/caelrik/ui`, `/caelrik/files` and, in the dev environment, `/caelrik/theme`.
+Then open `/caelrik/grid`, `/caelrik/chart`, `/caelrik/form`, `/caelrik/scheduler`, `/caelrik/diagram`, `/caelrik/article`, `/caelrik/ui`, `/caelrik/files` and, in the dev environment, `/caelrik/theme`.
 
 ## What it shows
 
@@ -66,6 +66,12 @@ Then open `/caelrik/grid`, `/caelrik/chart`, `/caelrik/form`, `/caelrik/schedule
   - Changes are POSTed as JSON with the `X-CSRF-TOKEN` header, checked with `isCsrfTokenValid()`. `Event::fromArray()` validates them.
   - Dates are converted to the server time zone before saving, because Doctrine drops UTC offsets.
   - If the server refuses a change (validation, CSRF, 404), the calendar rolls it back.
+- **Diagram** (`/caelrik/diagram`)
+  - Each step is a `FlowStep` entity: its text, shape, color, and `next`, the steps it leads to with their arrows' labels (`{"3": "Yes", "4": "No"}`, a JSON column). `Diagram::fromRows()` draws them from `FlowStep::toRow()`.
+  - **Add a step**, **Change** (click a step, or its pencil in Steps as text) and **Delete** post forms to `/caelrik/diagram/steps` and `/caelrik/diagram/steps/{id}`. One route serves a step: its `_method` field says `PATCH` or `DELETE`, so `http_method_override` is not needed. The token in `_token` is checked with `isCsrfTokenValid()`.
+  - `newStep($request->request->all())` and `stepChange($request->request->all(), $id)` check each form against the saved steps. A refused change throws `InvalidStepChange`: the controller answers the script with a 422 and its message (`isXmlHttpRequest()`), and a page sent without JavaScript with a flash message.
+  - Every change redirects back to the page (303), which draws the diagram again; the script puts it in place, says what changed and gives focus back to the step. Without JavaScript the same forms work as pages.
+  - The first visit, and **Start again**, save a sample flow.
 - **Article form (editor + uploads)**
   - FilePond uploads each file to `/caelrik/article/upload/{field}` with the token in the `X-CSRF-TOKEN` header, checked with `isCsrfTokenValid()`.
   - On submit, the ids are claimed into `var/uploads`, outside `public/`. Without JavaScript the real files are stored instead.

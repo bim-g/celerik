@@ -82,8 +82,7 @@ return [
         'docs' => 'gauge',
     ],
     '/diagram' => [
-        'title' => 'Diagram', 'icon' => 'bezier2', 'group' => 'Charts', 'demos' => ['diagram'], 'docs' => 'diagram',
-        'lead' => 'Flowcharts and sequence diagrams written as text (Mermaid), drawn in the browser.',
+        'title' => 'Diagram', 'icon' => 'bezier2', 'group' => 'Charts', 'page' => 'diagram', 'docs' => 'diagram',
     ],
     '/org-chart' => [
         'title' => 'Org chart', 'icon' => 'diagram-3', 'group' => 'Charts', 'demos' => ['orgchart'],
