@@ -1,6 +1,6 @@
 # Laravel example
 
-Drop-in files for a fresh Laravel 11+ application (verified on Laravel 13), showing a server-side Grid (Eloquent), a Chart, a validated Form, an editable Scheduler, an editable Diagram, an article form with a rich text editor and uploads, and a page with Tabs, a Modal and Notifications.
+Drop-in files for a fresh Laravel 11+ application (verified on Laravel 13), showing a server-side Grid (Eloquent), a Chart, a validated Form, an editable Scheduler, an article form with a rich text editor and uploads, and a page with Tabs, a Modal and Notifications.
 
 ## Setup
 
@@ -18,9 +18,9 @@ Copy the example files into the app:
 
 | From `examples/laravel/` | To the app |
 |---|---|
-| `app/Http/Controllers/CaelrikDemoController.php`, `CaelrikCalendarController.php`, `CaelrikDiagramController.php`, `CaelrikArticleController.php`, `CaelrikUiController.php`, `CaelrikFilesController.php`, `CaelrikThemeController.php` | `app/Http/Controllers/` |
-| `app/Models/Meeting.php`, `FlowStep.php` | `app/Models/` |
-| `database/migrations/*_create_meetings_table.php`, `*_create_flow_steps_table.php` | `database/migrations/` (then run `php artisan migrate`) |
+| `app/Http/Controllers/CaelrikDemoController.php`, `CaelrikCalendarController.php`, `CaelrikArticleController.php`, `CaelrikUiController.php`, `CaelrikFilesController.php`, `CaelrikThemeController.php` | `app/Http/Controllers/` |
+| `app/Models/Meeting.php` | `app/Models/` |
+| `database/migrations/*_create_meetings_table.php` | `database/migrations/` (then run `php artisan migrate`) |
 | `routes/caelrik.php` | `routes/` (then add `require __DIR__ . '/caelrik.php';` to `routes/web.php`) |
 | `resources/views/caelrik/*.blade.php` | `resources/views/caelrik/` |
 
@@ -45,7 +45,7 @@ php artisan vendor:publish --tag=caelrik-elfinder   # copies elFinder's css, img
 Gate::define('manage-files', fn (?User $user) => app()->isLocal());
 ```
 
-Then open `/caelrik/grid`, `/caelrik/chart`, `/caelrik/form`, `/caelrik/scheduler`, `/caelrik/diagram`, `/caelrik/article`, `/caelrik/ui`, `/caelrik/files` and, with `APP_ENV=local`, `/caelrik/theme`.
+Then open `/caelrik/grid`, `/caelrik/chart`, `/caelrik/form`, `/caelrik/scheduler`, `/caelrik/article`, `/caelrik/ui`, `/caelrik/files` and, with `APP_ENV=local`, `/caelrik/theme`.
 
 > **Windows:** `php artisan serve` starts PHP without the `TEMP`/`TMP` environment variables, so every upload fails with "unable to create a temporary file". Use `cd public && php -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php` instead, or set `upload_tmp_dir` in `php.ini`.
 
@@ -64,12 +64,6 @@ Then open `/caelrik/grid`, `/caelrik/chart`, `/caelrik/form`, `/caelrik/schedule
   - Changes are POSTed as JSON with the `X-CSRF-TOKEN` header, which Laravel's CSRF middleware accepts natively. `Event::fromArray()` validates them.
   - Dates are converted to the app time zone before saving, because Eloquent drops UTC offsets.
   - If the server refuses a change (validation, CSRF, 404), the calendar rolls it back.
-- **Diagram** (`/caelrik/diagram`)
-  - Each step is a `FlowStep` row: its text, shape, color, and `next`, the steps it leads to with their arrows' labels (`{"3": "Yes", "4": "No"}`, a JSON column). `Diagram::fromRows()` draws them.
-  - **Add a step**, **Change** (click a step, or its pencil in Steps as text) and **Delete** post forms to `/caelrik/diagram/steps` and `/caelrik/diagram/steps/{step}`, with `_method` (`PATCH`, `DELETE`) and `_token`, which Laravel reads natively.
-  - `newStep($request->all())` and `stepChange($request->all(), $id)` check each form against the saved steps. A refused change throws `InvalidStepChange`: the controller answers the script with a 422 and its message (`$request->ajax()`), and a page sent without JavaScript with a flash message.
-  - Every change redirects back to the page (303), which draws the diagram again; the script puts it in place, says what changed and gives focus back to the step. Without JavaScript the same forms work as pages.
-  - The first visit, and **Start again**, save a sample flow.
 - **Article form (editor + uploads)**
   - FilePond uploads each file to `/caelrik/article/upload/{field}` with the CSRF header; `UploadHandler` validates it and answers an id.
   - On submit, the ids are claimed into `storage/app/private`, outside `public/`. Without JavaScript the real files are stored instead.

@@ -7,7 +7,6 @@ declare(strict_types=1);
 use App\Http\Controllers\CaelrikArticleController;
 use App\Http\Controllers\CaelrikCalendarController;
 use App\Http\Controllers\CaelrikDemoController;
-use App\Http\Controllers\CaelrikDiagramController;
 use App\Http\Controllers\CaelrikFilesController;
 use App\Http\Controllers\CaelrikThemeController;
 use App\Http\Controllers\CaelrikUiController;
@@ -30,18 +29,6 @@ Route::prefix('caelrik/scheduler')
         Route::post('/events/create', 'create')->name('.create');
         Route::post('/events/update', 'update')->name('.update');
         Route::post('/events/delete', 'delete')->name('.delete');
-    });
-
-// The forms post with _method PATCH or DELETE, which Laravel turns into those methods.
-Route::prefix('caelrik/diagram')
-    ->name('caelrik.diagram')
-    ->controller(CaelrikDiagramController::class)
-    ->group(static function (): void {
-        Route::get('/', 'show');
-        Route::post('/steps', 'create')->name('.create');
-        Route::patch('/steps/{step}', 'update')->whereNumber('step')->name('.update');
-        Route::delete('/steps/{step}', 'destroy')->whereNumber('step')->name('.destroy');
-        Route::post('/reset', 'reset')->name('.reset');
     });
 
 Route::prefix('caelrik/article')
