@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Caelrik\Ui\Tests\Components;
 
 use Caelrik\Ui\Components\Diagram;
+use Caelrik\Ui\Data\InvalidStepChange;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -135,6 +136,7 @@ final class DiagramTest extends TestCase
             static fn () => Diagram::make()->label('A')->node('a', 'A')->edge('a', 'b')->render(),
             static fn () => Diagram::make()->label('A')->node('a', 'A')->state('b')->render(),
             static fn () => Diagram::make()->label('A')->node('a', 'A')->state(done: ['b'])->render(),
+            static fn () => Diagram::make()->label('A')->node('a', 'A')->deleteUrl('/a/{id}')->render(),
         ];
         foreach ($renders as $render) {
             try {
@@ -231,6 +233,126 @@ final class DiagramTest extends TestCase
         self::assertArrayNotHasKey('refresh', $this->signup()->refresh(5)->toArray());
     }
 
+    public function testEditableStepsHaveFormsThatWorkWithoutJavaScript(): void
+    {
+        $html = $this->signup()
+            ->createUrl('/flows/1/steps')
+            ->updateUrl('/flows/1/steps/{id}')
+            ->deleteUrl('/flows/1/steps/{id}')
+            ->csrf('t0k3n')
+            ->render();
+
+        // Add a step: a button opening a native popover, with its form.
+        self::assertStringContainsString(
+            '<div class="caelrik-diagram-tools"><button type="button" class="btn btn-sm btn-outline-secondary '
+            . 'caelrik-action-button caelrik-diagram-add" popovertarget="signup-add">',
+            $html,
+        );
+        self::assertMatchesRegularExpression(
+            '/<div id="signup-add" class="caelrik-diagram-form" popover role="dialog" aria-labelledby="signup-add-title">'
+            . '<p class="caelrik-diagram-form-title" id="signup-add-title">Add a step<\/p>'
+            . '<form action="\/flows\/1\/steps" method="post" data-caelrik-diagram-add>'
+            . '<input type="hidden" name="_token" value="t0k3n">/',
+            $html,
+        );
+        self::assertStringContainsString('<option value="" selected>No step</option><option value="visit">Visit the site</option>', $html);
+
+        // Each step: a Change button in the text (open), its form and its Delete form.
+        self::assertStringContainsString('<details class="caelrik-diagram-details" open>', $html);
+        self::assertStringContainsString(
+            '<button type="button" class="btn btn-sm btn-link p-0 caelrik-diagram-change" popovertarget="signup-change-valid">',
+            $html,
+        );
+        self::assertStringContainsString('<span class="visually-hidden">Change Is the form valid?</span>', $html);
+        self::assertStringContainsString(
+            '<form class="caelrik-diagram-change-form" action="/flows/1/steps/valid" method="post" data-step="valid">'
+            . '<input type="hidden" name="_method" value="PATCH"><input type="hidden" name="_token" value="t0k3n">',
+            $html,
+        );
+        self::assertStringContainsString('<option value="decision" selected>Decision</option>', $html);
+        // Its arrows: checked, with their labels; not to itself.
+        self::assertStringContainsString(
+            '<input type="checkbox" class="form-check-input" id="signup-change-valid-next-done" name="next[]" value="done" checked>',
+            $html,
+        );
+        self::assertStringContainsString(
+            'name="arrow[done]" value="Yes" maxlength="100" autocomplete="off" aria-label="Label of the arrow to Account &lt;created&gt;"',
+            $html,
+        );
+        self::assertStringNotContainsString('id="signup-change-valid-next-valid"', $html);
+        self::assertStringContainsString(
+            '<form class="caelrik-diagram-delete" action="/flows/1/steps/done" method="post" data-step="done">'
+            . '<input type="hidden" name="_method" value="DELETE">',
+            $html,
+        );
+        self::assertStringContainsString('<g class="caelrik-diagram-node is-link" data-step="form">', $html);
+        self::assertStringContainsString('<p class="visually-hidden" role="status" data-caelrik-diagram-status></p>', $html);
+
+        $options = $this->signup()->updateUrl('/s/{id}')->csrf('t0k3n')->toArray();
+        self::assertTrue($options['editable']);
+        self::assertSame(['field' => '_token', 'token' => 't0k3n', 'header' => 'X-CSRF-TOKEN'], $options['csrf']);
+        self::assertSame('{step} deleted.', $options['labels']['deleted']);
+        self::assertArrayNotHasKey('csrf', $this->signup()->csrf('t0k3n')->toArray());
+    }
+
+    public function testChangesAreReadAndChecked(): void
+    {
+        $change = $this->signup()->stepChange([
+            '_method' => 'PATCH',
+            'text' => '  Is it valid?  ',
+            'shape' => 'decision',
+            'color' => 'warning',
+            'next' => ['', 'done', 'form'],
+            'arrow' => ['done' => ' Yes ', 'form' => '', 'visit' => 'ignored'],
+        ], 'valid');
+        self::assertSame('Is it valid?', $change->text);
+        self::assertSame('decision', $change->shape);
+        self::assertSame('warning', $change->color);
+        self::assertSame(['done' => 'Yes', 'form' => null], $change->next);
+
+        $plain = $this->signup()->stepChange(['text' => 'Visit', 'color' => '', 'next' => ['']], 'visit');
+        self::assertSame(['box', null, []], [$plain->shape, $plain->color, $plain->next]);
+
+        $new = $this->signup()->newStep([
+            'text' => 'Send an e-mail', 'shape' => 'box', 'after' => 'valid', 'afterLabel' => 'Yes', 'next' => ['', 'done'],
+        ]);
+        self::assertSame(['valid', 'Yes', ['done' => null]], [$new->after, $new->afterLabel, $new->next]);
+        self::assertNull($this->signup()->newStep(['text' => 'Alone', 'after' => '', 'afterLabel' => 'x'])->afterLabel);
+
+        // A diagram built only to read a request takes any step id.
+        self::assertSame(['42' => null], Diagram::make()->stepChange(['text' => 'A', 'next' => ['42']], '7')->next);
+    }
+
+    /**
+     * @return iterable<string, array{callable(Diagram): mixed}>
+     */
+    public static function refusedChanges(): iterable
+    {
+        yield 'no text' => [static fn (Diagram $d) => $d->stepChange(['text' => ' '])];
+        yield 'long text' => [static fn (Diagram $d) => $d->stepChange(['text' => str_repeat('a', 201)])];
+        yield 'shape' => [static fn (Diagram $d) => $d->stepChange(['text' => 'A', 'shape' => 'circle'])];
+        yield 'color' => [static fn (Diagram $d) => $d->stepChange(['text' => 'A', 'color' => 'pink'])];
+        yield 'unknown step' => [static fn (Diagram $d) => $d->stepChange(['text' => 'A', 'next' => ['nope']])];
+        yield 'to itself' => [static fn (Diagram $d) => $d->stepChange(['text' => 'A', 'next' => ['form']], 'form')];
+        yield 'next not a list' => [static fn (Diagram $d) => $d->stepChange(['text' => 'A', 'next' => 'form'])];
+        yield 'long label' => [static fn (Diagram $d) => $d->stepChange(['text' => 'A', 'next' => ['form'], 'arrow' => ['form' => str_repeat('a', 101)]])];
+        yield 'unknown after' => [static fn (Diagram $d) => $d->newStep(['text' => 'A', 'after' => 'nope'])];
+    }
+
+    #[DataProvider('refusedChanges')]
+    public function testRefusedChangesSayWhy(callable $change): void
+    {
+        try {
+            $change($this->signup());
+            self::fail('A wrong change was accepted.');
+        } catch (InvalidStepChange $error) {
+            self::assertSame(
+                ['message' => 'Write a text of 200 characters at most, and choose a shape, a color and steps of this diagram.'],
+                $error->toArray(),
+            );
+        }
+    }
+
     /**
      * @return iterable<string, array{callable(): mixed}>
      */
@@ -245,6 +367,8 @@ final class DiagramTest extends TestCase
         yield 'label' => [static fn () => Diagram::make()->labels(['nope' => 'x'])];
         yield 'unsafe url' => [static fn () => Diagram::make()->url('javascript:alert(1)')];
         yield 'refresh' => [static fn () => Diagram::make()->refresh(0)];
+        yield 'update method' => [static fn () => Diagram::make()->updateUrl('/s/{id}', 'GET')];
+        yield 'delete method' => [static fn () => Diagram::make()->deleteUrl('/s/{id}', 'PATCH')];
         yield 'row without text' => [static fn () => Diagram::make()->fromRows([['id' => 'a']])];
         yield 'node without id' => [static fn () => Diagram::make()->nodes([['text' => 'A']])];
     }

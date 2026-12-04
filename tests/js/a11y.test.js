@@ -192,6 +192,11 @@ describe('accessibility (axe-core, WCAG 2.1 AA)', () => {
     expect(await violations()).toEqual([]);
   });
 
+  test('diagram: editable, its forms named and labelled', async () => {
+    loadFixture('diagram-edit');
+    expect(await violations()).toEqual([]);
+  });
+
   test('diagram: links, buttons and a state, enhanced', async () => {
     const { initDiagram } = await import('../../resources/js/diagram.js');
     const diagram = loadFixture('diagram-live');

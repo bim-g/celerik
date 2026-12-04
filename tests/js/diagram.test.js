@@ -119,3 +119,114 @@ describe('diagram', () => {
     });
   });
 });
+
+describe('diagram editing', () => {
+  let root;
+  let calls;
+  let page;
+
+  const wait = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
+  const status = () => root.querySelector('[data-caelrik-diagram-status]').textContent;
+  // The result is said a moment after the answer: waits for it, however busy the machine.
+  const said = async () => {
+    const end = Date.now() + 5000;
+    while (status() === '' && Date.now() < end) {
+      await wait(10);
+    }
+  };
+  const changeForm = (step) => root.querySelector(`.caelrik-diagram-change-form[data-step="${step}"]`);
+
+  // The server answers the page the diagram is in (a redirect followed), drawn again.
+  const answer = (response) => {
+    calls = [];
+    return (url, init) => {
+      calls.push({ url, init });
+      return Promise.resolve(response());
+    };
+  };
+  const html = () => ({ ok: true, headers: { get: () => 'text/html; charset=utf-8' }, text: () => Promise.resolve(page) });
+
+  beforeEach(() => {
+    root = loadFixture('diagram-edit');
+    const next = root.cloneNode(true);
+    next.querySelector('.caelrik-diagram-caption').textContent = 'Sign-up, changed';
+    page = `<!doctype html><main><h1>Flows</h1>${next.outerHTML}</main>`;
+  });
+
+  test('a change is sent with its form, the diagram drawn again comes in, and it is said', async () => {
+    const events = [];
+    root.addEventListener('caelrik:diagramchange', (event) => events.push(event.detail));
+    initDiagram(root, readOptions(root), { fetch: answer(html) });
+    const form = changeForm('valid');
+    form.elements.text.value = 'Is the form valid?';
+    form.requestSubmit();
+    await said();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toMatch(/\/flows\/1\/steps\/valid$/);
+    expect(calls[0].init.headers['X-CSRF-TOKEN']).toBe('t0k3n');
+    const body = calls[0].init.body;
+    expect(body.get('_method')).toBe('PATCH');
+    expect(body.get('text')).toBe('Is the form valid?');
+    expect(body.getAll('next[]')).toEqual(['form', 'done', '']);
+    expect(body.get('arrow[done]')).toBe('Yes');
+
+    expect(root.querySelector('.caelrik-diagram-caption').textContent).toBe('Sign-up, changed');
+    expect(status()).toBe('Is the form valid? changed.');
+    expect(document.activeElement).toBe(root.querySelector('li[data-step="valid"] .caelrik-diagram-change'));
+    expect(events).toEqual([{ action: 'change', id: 'valid', text: 'Is the form valid?' }]);
+  });
+
+  test('a refused change says why, and nothing moves', async () => {
+    initDiagram(root, readOptions(root), {
+      fetch: answer(() => ({
+        ok: false,
+        status: 422,
+        headers: { get: () => 'application/json' },
+        json: () => Promise.resolve({ message: 'That step is locked.' }),
+      })),
+    });
+    changeForm('form').requestSubmit();
+    await said();
+    expect(status()).toBe('That step is locked. The diagram could not be changed.');
+    expect(root.querySelector('.caelrik-diagram-caption').textContent).toBe('Sign-up');
+  });
+
+  test('a step is added from its form; focus goes back to Add a step', async () => {
+    initDiagram(root, readOptions(root), { fetch: answer(html) });
+    const form = root.querySelector('[data-caelrik-diagram-add]');
+    form.elements.text.value = 'Send an e-mail';
+    form.elements.after.value = 'valid';
+    form.elements.afterLabel.value = 'Yes';
+    form.requestSubmit();
+    await said();
+    expect(calls[0].url).toMatch(/\/flows\/1\/steps$/);
+    expect(calls[0].init.body.get('_method')).toBeNull();
+    expect(calls[0].init.body.get('after')).toBe('valid');
+    expect(status()).toBe('Send an e-mail added.');
+    expect(document.activeElement).toBe(root.querySelector('.caelrik-diagram-add'));
+  });
+
+  test('a step is deleted only once confirmed', async () => {
+    const questions = [];
+    let confirmed = false;
+    const confirm = (question) => {
+      questions.push(question);
+      return Promise.resolve(confirmed);
+    };
+    initDiagram(root, readOptions(root), { fetch: answer(html), confirm });
+    const remove = root.querySelector('.caelrik-diagram-delete[data-step="done"]');
+
+    remove.requestSubmit();
+    await wait();
+    expect(questions[0]).toMatchObject({ question: 'Delete Account created? Its arrows are deleted too.', confirmLabel: 'Delete', danger: true });
+    expect(calls).toHaveLength(0);
+
+    confirmed = true;
+    remove.requestSubmit();
+    await said();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].init.body.get('_method')).toBe('DELETE');
+    expect(status()).toBe('Account created deleted.');
+  });
+});

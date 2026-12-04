@@ -5,6 +5,10 @@
 //   the text) sends caelrik:select ({id, text}).
 // - The state (the current step, the steps done) follows Caelrik.updateDiagram(id, {current,
 //   done}) and url(): its endpoint answers a state, or the diagram rendered again (HTML).
+// - Editing (createUrl(), updateUrl(), deleteUrl()): clicking a step opens its Change form; the
+//   forms are sent in the page (a Delete after a confirmation), the server answers with the
+//   diagram rendered again (or redirects to its page), and the result is announced.
+import { confirmAction } from './action.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -36,7 +40,20 @@ function createMark(shape) {
 
 const byStep = (elements, step) => [...elements].find((element) => element.dataset.step === step);
 
-export function initDiagram(element, options = {}) {
+const fill = (text, step) => text.replaceAll('{step}', step);
+
+// Popovers open and close natively; where the browser lacks them, the form stays where it is.
+const hide = (popover) => {
+  try {
+    popover?.hidePopover?.();
+  } catch {
+    // Already closed.
+  }
+};
+
+export function initDiagram(element, options = {}, deps = {}) {
+  const send = deps.fetch ?? ((...args) => fetch(...args));
+  const ask = deps.confirm ?? confirmAction;
   let labels = options.labels ?? {};
 
   const nodes = () => element.querySelectorAll('.caelrik-diagram-node');
@@ -138,15 +155,20 @@ export function initDiagram(element, options = {}) {
     }
   };
 
-  // The diagram rendered again by PHP: its drawing, caption and steps, the text left open or closed.
+  // The diagram rendered again by PHP (alone, or in its page): its drawing, caption, steps and
+  // forms; the text stays open or closed.
   const replace = (html) => {
     const next = new DOMParser().parseFromString(html, 'text/html');
     const figure = next.getElementById(element.id) ?? next.querySelector('.caelrik-diagram');
     if (!figure) {
-      return;
+      return false;
     }
     clear();
-    for (const selector of ['.caelrik-diagram-scroll', '.caelrik-diagram-caption', '.caelrik-diagram-steps']) {
+    element.querySelectorAll('[popover]').forEach(hide);
+    for (const selector of [
+      '.caelrik-diagram-scroll', '.caelrik-diagram-caption', '.caelrik-diagram-steps',
+      '.caelrik-diagram-tools', '.caelrik-diagram-forms',
+    ]) {
       const fresh = figure.querySelector(selector);
       const old = element.querySelector(selector);
       if (fresh && old) {
@@ -159,7 +181,111 @@ export function initDiagram(element, options = {}) {
       // The labels stay as they were.
     }
     makeButtons();
+    return true;
   };
+
+  const status = () => element.querySelector('[data-caelrik-diagram-status]');
+  // Cleared first, so the same words said twice are read twice.
+  const announce = (text) => {
+    const region = status();
+    if (region) {
+      region.textContent = '';
+      setTimeout(() => {
+        region.textContent = text;
+      }, 50);
+    }
+  };
+
+  const formOf = (step) => [...element.querySelectorAll('.caelrik-diagram-change-form')]
+    .find((form) => form.dataset.step === step);
+
+  // A form sent in the page; a refused one keeps its form open and says why.
+  const post = async (form) => {
+    const headers = { Accept: 'text/html, application/json', 'X-Requested-With': 'XMLHttpRequest' };
+    if (options.csrf) {
+      headers[options.csrf.header] = options.csrf.token;
+    }
+    try {
+      const response = await send(form.action, {
+        method: 'POST', headers, body: new FormData(form), credentials: 'same-origin',
+      });
+      const type = response.headers?.get('Content-Type') ?? '';
+      if (!response.ok) {
+        const answer = type.includes('json') ? await response.json().catch(() => null) : null;
+        return { ok: false, message: typeof answer?.message === 'string' ? answer.message : null };
+      }
+      return { ok: true, html: type.includes('html') ? await response.text() : '' };
+    } catch {
+      return { ok: false, message: null };
+    }
+  };
+
+  // After a change: the diagram as the server drew it, else loaded again from url(), else the page.
+  const redraw = async (html) => {
+    if (replace(html)) {
+      return;
+    }
+    if (options.url) {
+      const response = await send(options.url, { headers: { Accept: 'text/html' } }).catch(() => null);
+      if (response?.ok && replace(await response.text())) {
+        return;
+      }
+    }
+    window.location.reload();
+  };
+
+  const submit = async (form) => {
+    const popover = form.closest('[popover]');
+    const remove = form.matches('.caelrik-diagram-delete');
+    const step = form.dataset.step;
+    const name = remove
+      ? stepText(step)
+      : (form.elements.text?.value.trim() || stepText(step));
+    if (remove) {
+      hide(popover);
+      const confirmed = await ask({
+        question: fill(labels.confirmDelete ?? 'Delete {step}? Its arrows are deleted too.', name),
+        confirmLabel: labels.delete ?? 'Delete',
+        cancelLabel: labels.cancel ?? 'Cancel',
+        danger: true,
+      });
+      if (!confirmed) {
+        byStep(items(), step)?.querySelector('.caelrik-diagram-change')?.focus();
+        return;
+      }
+    }
+    element.setAttribute('aria-busy', 'true');
+    const answer = await post(form);
+    element.removeAttribute('aria-busy');
+    if (!answer.ok) {
+      const failed = labels.failed ?? 'The diagram could not be changed.';
+      announce(answer.message ? `${answer.message} ${failed}` : failed);
+      return;
+    }
+    hide(popover);
+    await redraw(answer.html);
+    const added = form.matches('[data-caelrik-diagram-add]');
+    announce(fill(
+      added ? labels.added ?? '{step} added.' : (remove ? labels.deleted ?? '{step} deleted.' : labels.changed ?? '{step} changed.'),
+      name,
+    ));
+    const again = !added && !remove ? byStep(items(), step)?.querySelector('.caelrik-diagram-change') : null;
+    (again ?? element.querySelector('.caelrik-diagram-add') ?? element.querySelector('.caelrik-diagram-details > summary'))?.focus();
+    element.dispatchEvent(new CustomEvent('caelrik:diagramchange', {
+      bubbles: true,
+      detail: { action: added ? 'add' : (remove ? 'delete' : 'change'), id: added ? null : step, text: name },
+    }));
+  };
+
+  if (options.editable) {
+    element.addEventListener('submit', (event) => {
+      const form = event.target.closest('.caelrik-diagram-change-form, .caelrik-diagram-delete, [data-caelrik-diagram-add]');
+      if (form) {
+        event.preventDefault();
+        submit(form);
+      }
+    });
+  }
 
   makeButtons();
 
@@ -197,7 +323,11 @@ export function initDiagram(element, options = {}) {
     if (!node) {
       return;
     }
-    if (node.dataset.url) {
+    const popover = options.editable ? formOf(node.dataset.step)?.closest('[popover]') : null;
+    if (popover) {
+      popover.showPopover?.();
+      popover.querySelector('input[name="text"]')?.focus();
+    } else if (node.dataset.url) {
       window.location.assign(node.dataset.url);
     } else if (options.selectable) {
       select(node.dataset.step);
@@ -228,5 +358,7 @@ export function initDiagram(element, options = {}) {
     }
   }
 
-  return { highlight, clear, applyState, select };
+  return {
+    highlight, clear, applyState, select, submit,
+  };
 }
