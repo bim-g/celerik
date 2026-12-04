@@ -48,8 +48,6 @@ final class GaugeSparklineTest extends TestCase
             'aria-label="Ventes : 2 valeurs"',
             Sparkline::make()->label('Ventes')->values([1, 2])->labels(['name' => '{label} : {count} valeurs'])->render(),
         );
-        // Stat tiles draw their own line with the same helpers.
-        self::assertSame(['0,23', '100,2'], Sparkline::points([1.0, 2.0], 100, 25));
     }
 
     public function testAGaugeIsAMeterWithItsValueWrittenAndItsOptionsForECharts(): void

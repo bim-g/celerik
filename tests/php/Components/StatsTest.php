@@ -53,22 +53,28 @@ final class StatsTest extends TestCase
         self::assertStringContainsString('>Up 1,000%</span>', Stat::make('a')->label('A')->trend(1000)->render());
     }
 
-    public function testTheSparklineIsANamedSvgScaledToItsValues(): void
+    public function testTheSparklineIsANamedSparklineDrawnByECharts(): void
     {
         $html = Stat::make('visits')->label('Visits')->value('900')->sparkline([10, 20, 15])->color('warning')->render();
 
         self::assertStringContainsString('caelrik-stat-warning', $html);
         self::assertStringContainsString(
-            '<svg class="caelrik-stat-sparkline" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" '
-            . 'aria-label="Visits, last 3 values: from 10 to 15, lowest 10, highest 20." focusable="false">',
+            '<span id="visits-sparkline" class="caelrik-sparkline caelrik-sparkline-md caelrik-sparkline-warning '
+            . 'caelrik-stat-sparkline" data-caelrik="sparkline"',
             $html,
         );
-        // The lowest value at the bottom (y 30), the highest at the top (y 2).
-        self::assertStringContainsString('<polyline class="caelrik-stat-line" points="0,30 50,2 100,16"', $html);
-        self::assertStringContainsString('points="0,32 0,30 50,2 100,16 100,32"', $html);
+        self::assertStringContainsString(
+            'role="img" aria-label="Visits, last 3 values: from 10 to 15, lowest 10, highest 20."',
+            $html,
+        );
+        self::assertStringContainsString('&quot;values&quot;:[10.0,20.0,15.0],&quot;type&quot;:&quot;area&quot;', $html);
+        self::assertStringNotContainsString('<svg', $html);
 
-        $flat = Stat::make('f')->label('F')->sparkline([5, 5])->render();
-        self::assertStringContainsString('points="0,16 100,16"', $flat);
+        // Its name is translated with the stat's labels.
+        self::assertStringContainsString(
+            'aria-label="Visites : 2 valeurs"',
+            Stat::make('f')->label('Visites')->sparkline([5, 5])->labels(['sparkline' => '{label} : {count} valeurs'])->render(),
+        );
     }
 
     public function testTheLinkCoversTheTileAndMustBeSafe(): void
