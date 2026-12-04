@@ -1,6 +1,6 @@
 # Diagram
 
-A flowchart drawn by PHP as an SVG, and written as text under it: steps, decisions and the arrows between them. Build it step by step or from your data; with JavaScript, steps light up, open a link or are chosen, and the diagram follows where a process stands. The order at the bottom moves on every few seconds: click a step to choose it.
+A flowchart laid out and drawn by PHP as an SVG, and written as text under it: steps, decisions and the arrows between them. Build it step by step or from your data; with JavaScript, steps light up, open a link or are chosen, and the diagram follows where a process stands. The order at the bottom moves on every few seconds: click a step to choose it.
 
 <Demo name="diagram" :min-height="720" />
 

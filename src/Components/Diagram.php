@@ -11,7 +11,8 @@ use InvalidArgumentException;
 use LogicException;
 
 /**
- * A flowchart drawn by PHP as an SVG (no JavaScript, no inline styles), and written as text.
+ * A flowchart laid out and drawn by PHP as an SVG, written as text, and made interactive and
+ * live by a small script. Without JavaScript, the drawing, its links and its state are all there.
  * - Steps are laid out in ranks, downwards or to the right; an arrow that goes back (a loop)
  *   is drawn around the side. Each rank is ordered to cross fewer arrows.
  * - The SVG is an image named by the caption; under it, "Steps as text" lists every step and

@@ -71,4 +71,4 @@ Sparkline::make()->values([120, 140, 90])->decorative();   // next to the writte
 - **New values** from the page's script: `Caelrik.updateChart('visits', [120, 140, 90, 160])`; its name follows.
 - **An image named after its values' range**: "Revenue, last 7 values: from 8 to 16, lowest 8, highest 16." `labels(['name' => …])` translates it (`{label}`, `{count}`, `{first}`, `{last}`, `{min}`, `{max}`).
 - **`decorative()`** hides it from screen readers when the values are written next to it.
-- The stat tile's sparkline (`Stat::sparkline()`) stays drawn by PHP, as part of the tile.
+- [Stat tiles](./stats) show one too: `Stat::sparkline()` is a sparkline the width of the tile, with the id `{stat id}-sparkline`.
