@@ -12,7 +12,7 @@ register('treeview', async (element, options) => (await import('./tree.js')).ini
 register('treelist', async (element, options) => (await import('./treelist.js')).initTreeList(element, options));
 register('taskboard', async (element, options) => (await import('./taskboard.js')).initTaskBoard(element, options));
 register('usermenu', async (element, options) => (await import('./usermenu.js')).initUserMenu(element, options));
-// The layout, the breadcrumb, cards, record views, stats, timelines, diagrams, QR codes and barcodes are HTML and CSS (Bootstrap's offcanvas opens the sidebar on
+// The layout, the breadcrumb, cards, record views, stats, timelines, QR codes and barcodes are HTML and CSS (Bootstrap's offcanvas opens the sidebar on
 // small screens): nothing to set up.
 register('adminlayout', () => true);
 register('breadcrumb', () => true);
@@ -21,7 +21,6 @@ register('recordview', () => true);
 register('stat', () => true);
 register('stats', () => true);
 register('timeline', () => true);
-register('diagram', () => true);
 register('qrcode', () => true);
 register('barcode', () => true);
 register('orgchart', async (element, options) => (await import('./orgchart.js')).initOrgChart(element, options));
@@ -43,6 +42,7 @@ register('splitbutton', async (element) => (await import('./menu.js')).initMenuB
 register('toolbar', async (element) => (await import('./menu.js')).initToolbar(element));
 register('contextmenu', async (element, options) => (await import('./menu.js')).initContextMenu(element, options));
 register('chart', async (element, options) => (await import('./chart.js')).initChart(element, options));
+register('diagram', async (element, options) => (await import('./diagram.js')).initDiagram(element, options));
 register('gauge', async (element, options) => (await import('./gauge.js')).initGauge(element, options));
 register('sparkline', async (element, options) => (await import('./sparkline.js')).initSparkline(element, options));
 register('form', async (element, options) => (await import('./form.js')).initForm(element, options));
@@ -86,10 +86,15 @@ function updateChart(target, data) {
   element?.dispatchEvent(new CustomEvent('caelrik:data', { detail: data }));
 }
 
+// Gives a diagram its state: Caelrik.updateDiagram('signup', {current: 'valid', done: ['form']}).
+function updateDiagram(target, state) {
+  updateChart(target, state);
+}
+
 // Registers an ECharts theme for Chart::theme('name'), before or after charts load:
 // Caelrik.registerChartTheme('brand', {color: ['#0b5', '#e60']}).
 const Caelrik = {
-  register, init, notify, registerChartTheme, updateChart,
+  register, init, notify, registerChartTheme, updateChart, updateDiagram,
 };
 window.Caelrik = Caelrik;
 

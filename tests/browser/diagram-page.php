@@ -9,6 +9,8 @@ declare(strict_types=1);
 use Caelrik\Ui\Assets;
 use Caelrik\Ui\Components\Diagram;
 
+require_once __DIR__ . '/diagram-flows.php';
+
 $mode = ($_GET['mode'] ?? '') === 'dark' ? 'dark' : 'light';
 ?>
 <!doctype html>
@@ -51,7 +53,20 @@ $mode = ($_GET['mode'] ?? '') === 'dark' ? 'dark' : 'light';
                 ->edge('wait', 'ship')
                 ->edge('ship', 'end') ?>
         </div>
+        <div class="col-12">
+            <?= orderDiagram()->url('/diagram/order.json') ?>
+            <p id="chosen" aria-live="polite"></p>
+        </div>
+        <div class="col-md-6">
+            <?= returnsDiagram(false) ?>
+        </div>
     </div>
 </main>
+<script>
+    // What the page does with a chosen step.
+    document.addEventListener('caelrik:select', (event) => {
+        document.getElementById('chosen').textContent = `Chosen: ${event.detail.text}`;
+    });
+</script>
 </body>
 </html>

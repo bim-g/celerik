@@ -466,6 +466,42 @@ if ($path === '/diagram') {
     exit;
 }
 
+// The order's state for the live diagram on /diagram: ?step=ship moves it on.
+if ($path === '/diagram/order.json') {
+    $steps = ['paid', 'stock', 'ship', 'end'];
+    $at = array_search($_GET['step'] ?? 'stock', $steps, true);
+    $at = $at === false ? 1 : $at;
+    header('Content-Type: application/json');
+    echo json_encode(['current' => $steps[$at], 'done' => array_slice($steps, 0, $at)]);
+    exit;
+}
+
+// A diagram drawn again with a new step, as an endpoint answers when its steps change.
+if ($path === '/diagram/returns.html') {
+    require_once __DIR__ . '/diagram-flows.php';
+    header('Content-Type: text/html; charset=utf-8');
+    echo returnsDiagram(true);
+    exit;
+}
+
+// The order's state for the live diagram on /diagram: ?step=ship moves it on.
+if ($path === '/diagram/order.json') {
+    $steps = ['paid', 'stock', 'ship', 'end'];
+    $at = array_search($_GET['step'] ?? 'stock', $steps, true);
+    $at = $at === false ? 1 : $at;
+    header('Content-Type: application/json');
+    echo json_encode(['current' => $steps[$at], 'done' => array_slice($steps, 0, $at)]);
+    exit;
+}
+
+// The same diagram drawn again with a new step, as an endpoint answers when its steps change.
+if ($path === '/diagram/returns.html') {
+    require_once __DIR__ . '/diagram-page.php';
+    header('Content-Type: text/html; charset=utf-8');
+    echo diagramReturns(true);
+    exit;
+}
+
 if ($path === '/orgchart') {
     require __DIR__ . '/orgchart-page.php';
     exit;

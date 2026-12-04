@@ -2879,6 +2879,91 @@ html:not(.caelrik-js) .caelrik-orgchart-toggle {
   font-weight: 600;
 }
 
+// A step chosen from the text (selectable()): a button that reads as its step.
+.caelrik-diagram-select {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bs-link-color);
+  text-decoration: underline;
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-focus-ring-color, var(--bs-primary));
+    outline-offset: 2px;
+  }
+}
+
+// With JavaScript: the step under the pointer (or focused in the text), its arrows and the steps
+// they join stay; the rest fades, only while a step is pointed at or focused.
+.caelrik-diagram.is-tracing {
+  :is(.caelrik-diagram-node, .caelrik-diagram-edge, .caelrik-diagram-edge-label):not(.is-lit) {
+    opacity: 0.5;
+  }
+
+  .caelrik-diagram-edge.is-lit {
+    stroke: var(--bs-emphasis-color);
+    stroke-width: 2.5;
+  }
+
+  .caelrik-diagram-node.is-source .caelrik-diagram-shape {
+    stroke-width: 3;
+  }
+}
+
+.caelrik-diagram-steps > li.is-lit {
+  background-color: var(--bs-tertiary-bg);
+}
+
+.caelrik-diagram-node.is-link {
+  cursor: pointer;
+}
+
+// State: the current step has a thick outline, a step done a check mark; both are written in
+// the text and the current step in the drawing's name.
+.caelrik-diagram-node.is-current .caelrik-diagram-shape {
+  stroke: var(--bs-emphasis-color);
+  stroke-width: 3.5;
+}
+
+.caelrik-diagram-mark {
+  circle {
+    fill: var(--bs-success-text-emphasis);
+  }
+
+  path {
+    fill: none;
+    stroke: var(--bs-body-bg);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.caelrik-diagram-state {
+  color: var(--bs-secondary-color);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.caelrik-diagram-node, .caelrik-diagram-edge, .caelrik-diagram-edge-label) {
+    transition: opacity 0.15s ease-in-out;
+  }
+}
+
+@media (forced-colors: active) {
+  .caelrik-diagram-node.is-current .caelrik-diagram-shape,
+  .caelrik-diagram.is-tracing .caelrik-diagram-edge.is-lit {
+    stroke: Highlight;
+  }
+
+  .caelrik-diagram-mark circle {
+    fill: CanvasText;
+  }
+
+  .caelrik-diagram-mark path {
+    stroke: Canvas;
+  }
+}
+
 .caelrik-diagram-tag {
   color: var(--bs-secondary-color);
   font-size: 0.875em;

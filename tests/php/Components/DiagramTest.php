@@ -30,7 +30,9 @@ final class DiagramTest extends TestCase
         $html = $this->signup()->render();
 
         self::assertStringStartsWith(
-            '<figure id="signup" class="caelrik-diagram" data-caelrik="diagram" data-caelrik-options="{}">'
+            '<figure id="signup" class="caelrik-diagram" data-caelrik="diagram" data-caelrik-options="{&quot;labels&quot;:{&quot;image&quot;:&quot;Sign-up &lt;flow&gt;. '
+            . 'The steps are written as text below.&quot;,&quot;now&quot;:&quot;Current step: {step}.&quot;,'
+            . '&quot;current&quot;:&quot;Current step&quot;,&quot;done&quot;:&quot;Done&quot;}}">'
             . '<div class="caelrik-diagram-scroll"><svg class="caelrik-diagram-svg" width="',
             $html,
         );
@@ -43,19 +45,19 @@ final class DiagramTest extends TestCase
         self::assertStringContainsString(
             '<figcaption class="caelrik-diagram-caption">Sign-up &lt;flow&gt;</figcaption>'
             . '<details class="caelrik-diagram-details"><summary>Steps as text</summary><ol class="caelrik-diagram-steps">'
-            . '<li id="signup-step-visit"><span class="caelrik-diagram-step">Visit the site</span> '
+            . '<li id="signup-step-visit" data-step="visit"><span class="caelrik-diagram-step">Visit the site</span> '
             . '<span class="caelrik-diagram-tag">(Start)</span><span class="caelrik-diagram-links">Next: '
             . '<a href="#signup-step-form">Fill in the sign-up form</a></span></li>',
             $html,
         );
         self::assertStringContainsString(
-            '<li id="signup-step-valid"><span class="caelrik-diagram-step">Is the form valid?</span>'
+            '<li id="signup-step-valid" data-step="valid"><span class="caelrik-diagram-step">Is the form valid?</span>'
             . '<span class="caelrik-diagram-links">Yes: <a href="#signup-step-done">Account &lt;created&gt;</a> · '
             . 'No: <a href="#signup-step-form">Fill in the sign-up form</a></span></li>',
             $html,
         );
         self::assertStringContainsString(
-            '<li id="signup-step-done"><span class="caelrik-diagram-step">Account &lt;created&gt;</span> '
+            '<li id="signup-step-done" data-step="done"><span class="caelrik-diagram-step">Account &lt;created&gt;</span> '
             . '<span class="caelrik-diagram-tag">(End)</span></li>',
             $html,
         );
@@ -85,7 +87,7 @@ final class DiagramTest extends TestCase
         self::assertSame(1, substr_count($html, 'caelrik-diagram-edge is-loop'));
         self::assertSame(4, substr_count($html, 'marker-end="url(#signup-arrow)"'));
         // Edge labels: a background and the text.
-        self::assertMatchesRegularExpression('/<g class="caelrik-diagram-edge-label"><rect [^>]*><\/rect><text [^>]*>Yes<\/text><\/g>/', $html);
+        self::assertMatchesRegularExpression('/<g class="caelrik-diagram-edge-label" data-from="valid" data-to="done"><rect [^>]*><\/rect><text [^>]*>Yes<\/text><\/g>/', $html);
     }
 
     public function testAnArrowAcrossRanksGoesAroundTheStepsBetween(): void
@@ -121,7 +123,7 @@ final class DiagramTest extends TestCase
             ->node('a b', 'A')->node('c', 'C')->edge('a b', 'c')->render();
         self::assertStringContainsString('aria-label="Flux, décrit plus bas."', $html);
         self::assertStringContainsString('<summary>Étapes</summary>', $html);
-        self::assertMatchesRegularExpression('/<li id="d-step-h[0-9a-f]{10}">.*\(Début\).*Ensuite: <a href="#d-step-c">C<\/a>/', $html);
+        self::assertMatchesRegularExpression('/<li id="d-step-h[0-9a-f]{10}" data-step="a b">.*\(Début\).*Ensuite: <a href="#d-step-c">C<\/a>/', $html);
         self::assertStringContainsString('(Fin)', $html);
     }
 
@@ -131,6 +133,8 @@ final class DiagramTest extends TestCase
             static fn () => Diagram::make()->node('a', 'A')->render(),
             static fn () => Diagram::make()->label('A')->render(),
             static fn () => Diagram::make()->label('A')->node('a', 'A')->edge('a', 'b')->render(),
+            static fn () => Diagram::make()->label('A')->node('a', 'A')->state('b')->render(),
+            static fn () => Diagram::make()->label('A')->node('a', 'A')->state(done: ['b'])->render(),
         ];
         foreach ($renders as $render) {
             try {
@@ -140,6 +144,91 @@ final class DiagramTest extends TestCase
                 self::addToAssertionCount(1);
             }
         }
+    }
+
+    public function testStepsAndArrowsFromData(): void
+    {
+        $fromArrays = Diagram::make('a')->label('Flow')
+            ->nodes([
+                ['id' => 'form', 'text' => 'Fill in the form'],
+                ['id' => 'valid', 'text' => 'Valid?', 'shape' => 'decision'],
+                ['id' => 'done', 'text' => 'Done', 'shape' => 'terminal', 'color' => 'success'],
+            ])
+            ->edges([
+                ['from' => 'form', 'to' => 'valid'],
+                ['from' => 'valid', 'to' => 'done', 'label' => 'Yes'],
+                ['from' => 'valid', 'to' => 'form', 'label' => 'No'],
+            ]);
+        // Rows: one next, a list, or labelled arrows; a row may lead to a later one.
+        $fromRows = Diagram::make('a')->label('Flow')->fromRows([
+            ['id' => 'form', 'text' => 'Fill in the form', 'next' => 'valid'],
+            (object) ['id' => 'valid', 'text' => 'Valid?', 'shape' => 'decision', 'next' => ['done' => 'Yes', 'form' => 'No']],
+            ['id' => 'done', 'text' => 'Done', 'shape' => 'terminal', 'color' => 'success', 'next' => null],
+        ]);
+        self::assertSame($fromArrays->render(), $fromRows->render());
+
+        $list = Diagram::make('b')->label('Fan out')->fromRows([
+            ['key' => 1, 'title' => 'Start', 'goes' => [2, 3]],
+            ['key' => 2, 'title' => 'Left'],
+            ['key' => 3, 'title' => 'Right'],
+        ], id: 'key', text: 'title', next: 'goes')->render();
+        self::assertStringContainsString('Next: <a href="#b-step-2">Left</a> · Next: <a href="#b-step-3">Right</a>', $list);
+    }
+
+    public function testAStepWithAUrlIsALinkAndSelectableStepsAreMarked(): void
+    {
+        $html = Diagram::make('l')->label('Links')
+            ->node('a', 'Order', url: '/orders/12')
+            ->node('b', 'Bad', url: 'javascript:alert(1)')
+            ->node('c', 'Plain')
+            ->edge('a', 'b')->edge('b', 'c')
+            ->selectable()
+            ->render();
+
+        self::assertStringContainsString('<g class="caelrik-diagram-node is-link" data-url="/orders/12" data-step="a">', $html);
+        self::assertStringContainsString('<a class="caelrik-diagram-step" href="/orders/12">Order</a>', $html);
+        // An unsafe url is dropped: the step stays text, selectable like the others.
+        self::assertStringContainsString('<g class="caelrik-diagram-node is-link" data-step="b">', $html);
+        self::assertStringContainsString('<span class="caelrik-diagram-step">Bad</span>', $html);
+        self::assertStringContainsString('&quot;selectable&quot;:true', $html);
+        self::assertStringNotContainsString('javascript:', $html);
+
+        self::assertStringContainsString(
+            '<g class="caelrik-diagram-node" data-step="c">',
+            Diagram::make('n')->label('N')->node('c', 'Plain')->render(),
+        );
+    }
+
+    public function testTheStateIsDrawnAndWritten(): void
+    {
+        $html = $this->signup()->state('valid', ['visit', 'form'])->render();
+
+        self::assertStringContainsString(
+            'aria-label="Sign-up &lt;flow&gt;. The steps are written as text below. Current step: Is the form valid?."',
+            $html,
+        );
+        self::assertStringContainsString('<g class="caelrik-diagram-node is-current" data-step="valid">', $html);
+        self::assertMatchesRegularExpression(
+            '/<g class="caelrik-diagram-node is-done" data-step="form">.*?<g class="caelrik-diagram-mark"><circle [^>]*r="8"><\/circle><path d="[^"]+"><\/path><\/g><\/g>/',
+            $html,
+        );
+        self::assertSame(2, substr_count($html, 'caelrik-diagram-mark'));
+        self::assertStringContainsString(
+            '<li id="signup-step-valid" data-step="valid" aria-current="step"><span class="caelrik-diagram-step">Is the form valid?</span> '
+            . '<span class="caelrik-diagram-state">(Current step)</span>',
+            $html,
+        );
+        self::assertStringContainsString('<span class="caelrik-diagram-tag">(Start)</span> <span class="caelrik-diagram-state">(Done)</span>', $html);
+    }
+
+    public function testAnEndpointToFollow(): void
+    {
+        $options = $this->signup()->url('/flows/signup')->refresh(5)->toArray();
+
+        self::assertSame('/flows/signup', $options['url']);
+        self::assertSame(5, $options['refresh']);
+        self::assertSame('Current step: {step}.', $options['labels']['now']);
+        self::assertArrayNotHasKey('refresh', $this->signup()->refresh(5)->toArray());
     }
 
     /**
@@ -154,6 +243,10 @@ final class DiagramTest extends TestCase
         yield 'color' => [static fn () => Diagram::make()->node('a', 'A', color: 'pink')];
         yield 'to itself' => [static fn () => Diagram::make()->edge('a', 'a')];
         yield 'label' => [static fn () => Diagram::make()->labels(['nope' => 'x'])];
+        yield 'unsafe url' => [static fn () => Diagram::make()->url('javascript:alert(1)')];
+        yield 'refresh' => [static fn () => Diagram::make()->refresh(0)];
+        yield 'row without text' => [static fn () => Diagram::make()->fromRows([['id' => 'a']])];
+        yield 'node without id' => [static fn () => Diagram::make()->nodes([['text' => 'A']])];
     }
 
     #[DataProvider('invalidConfigurations')]

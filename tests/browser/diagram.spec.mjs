@@ -60,10 +60,60 @@ test.describe('diagram', () => {
     await expect(page.locator('#order > details > summary')).toBeVisible();
   });
 
+  test('hovering a step highlights its arrows and neighbours; the rest fades', async ({ page }) => {
+    await open(page);
+    await page.locator('#live .caelrik-diagram-node[data-step="stock"]').hover();
+    await expect(page.locator('#live')).toHaveClass(/is-tracing/);
+    await expect(page.locator('#live .caelrik-diagram-node[data-step="end"]')).toHaveCSS('opacity', '0.5');
+    await expect(page.locator('#live .caelrik-diagram-node[data-step="ship"]')).toHaveCSS('opacity', '1');
+    await page.mouse.move(0, 0);
+    await expect(page.locator('#live')).not.toHaveClass(/is-tracing/);
+  });
+
+  test('the keyboard reaches each step in the text: focusing it highlights it in the drawing', async ({ page }) => {
+    await open(page);
+    await page.locator('#live > details > summary').click();
+    const wait = page.locator('#live .caelrik-diagram-steps').getByRole('button', { name: 'Order from the supplier' });
+    await wait.focus();
+    await expect(page.locator('#live .caelrik-diagram-node[data-step="wait"]')).toHaveClass(/is-lit/);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#chosen')).toHaveText('Chosen: Order from the supplier');
+  });
+
+  test('clicking a step chooses it, or opens its link', async ({ page }) => {
+    await open(page);
+    await page.locator('#live .caelrik-diagram-node[data-step="ship"]').click();
+    await expect(page.locator('#chosen')).toHaveText('Chosen: Ship it');
+    await expect(page.locator('#live .caelrik-diagram-steps a', { hasText: 'Order paid' })).toHaveAttribute('href', '/orders/12');
+    await page.locator('#live .caelrik-diagram-node[data-step="paid"]').click();
+    await expect(page).toHaveURL(/\/orders\/12$/);
+  });
+
+  test('the state comes from the endpoint and from Caelrik.updateDiagram()', async ({ page }) => {
+    await open(page);
+    const name = (step) => `Order 12. The steps are written as text below. Current step: ${step}.`;
+    // The endpoint answers {"current": "stock", "done": ["paid"]}, as PHP drew it.
+    await expect(page.getByRole('img', { name: name('In stock?') })).toBeVisible();
+    await expect(page.locator('#live .caelrik-diagram-node[data-step="paid"] .caelrik-diagram-mark')).toBeVisible();
+
+    await page.evaluate(() => window.Caelrik.updateDiagram('live', { current: 'end', done: ['paid', 'stock', 'ship'] }));
+    await expect(page.getByRole('img', { name: name('Delivered') })).toBeVisible();
+    await expect(page.locator('#live .caelrik-diagram-mark')).toHaveCount(3);
+    await expect(page.locator('#live li[aria-current="step"]')).toContainText('Delivered (End) (Current step)');
+  });
+
+  test('an endpoint answering HTML draws the diagram again, with its new steps', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('#returns .caelrik-diagram-caption')).toHaveText('Delivery, with returns');
+    await expect(page.locator('#returns .caelrik-diagram-node')).toHaveCount(3);
+    await expect(page.getByRole('img', { name: 'Delivery, with returns. The steps are written as text below.' })).toBeVisible();
+  });
+
   for (const mode of MODES) {
     test(`no axe-core violations (${mode}), with the steps open`, async ({ page }) => {
       await open(page, { mode });
       await page.locator('#signup > details > summary').click();
+      await page.locator('#live > details > summary').click();
       expect(await axeViolations(page)).toEqual([]);
     });
   }
