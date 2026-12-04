@@ -503,6 +503,17 @@ $fixtures = [
         ], url: 'url')
         ->state('stock', ['paid'])
         ->selectable(),
+    'diagram-edit' => Diagram::make('flow')->label('Sign-up')
+        ->node('form', 'Fill in the form')
+        ->node('valid', 'Is it valid?', 'decision')
+        ->node('done', 'Account created', 'terminal', 'success')
+        ->edge('form', 'valid')
+        ->edge('valid', 'done', 'Yes')
+        ->edge('valid', 'form', 'No')
+        ->createUrl('/flows/1/steps')
+        ->updateUrl('/flows/1/steps/{id}')
+        ->deleteUrl('/flows/1/steps/{id}')
+        ->csrf('t0k3n'),
 
     'mediaplayer' => MediaPlayer::make('podcast')->audio()->label('Episode 12')->source('/media/12.mp3', 'audio/mpeg')
         ->transcript([[0, 'Welcome back.', 'Ada'], [65, 'Today: Caelrik.'], [130, 'Goodbye.']]),

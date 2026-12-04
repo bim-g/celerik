@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
+use Caelrik\Ui\Data\InvalidStepChange;
+use Caelrik\Ui\Data\NewStep;
+use Caelrik\Ui\Data\StepChange;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
 use Caelrik\Ui\Support\Url;
 use InvalidArgumentException;
 use LogicException;
 
 /**
- * A flowchart laid out and drawn by PHP as an SVG, written as text, and made interactive and
- * live by a small script. Without JavaScript, the drawing, its links and its state are all there.
+ * A flowchart laid out and drawn by PHP as an SVG, written as text, made interactive, live and
+ * editable by a small script. Without JavaScript, the drawing, its links, its state and its
+ * editing forms all work.
  * - Steps are laid out in ranks, downwards or to the right; an arrow that goes back (a loop)
  *   is drawn around the side. Each rank is ordered to cross fewer arrows.
  * - The SVG is an image named by the caption; under it, "Steps as text" lists every step and
@@ -22,6 +27,9 @@ use LogicException;
  *   steps they join. A step with a url is a link; selectable() sends caelrik:select.
  * - state(): the current step and the steps done, also written as text; changed from a script
  *   (Caelrik.updateDiagram(id, {current: 'valid', done: ['form']})) or from url() + refresh().
+ * - createUrl(), updateUrl() and deleteUrl(): steps are added, changed, linked and deleted
+ *   with forms; the server checks them with newStep() and stepChange(), saves them, and
+ *   answers with the diagram rendered again (or redirects back to its page).
  *
  *     Diagram::make('signup')->label('Sign-up')
  *         ->node('form', 'Fill in the form')
@@ -43,6 +51,36 @@ final class Diagram extends Component
         'current' => 'Current step',
         'done' => 'Done',
         'now' => 'Current step: {step}.',
+        'add' => 'Add a step',
+        'change' => 'Change {step}',
+        'save' => 'Save',
+        'delete' => 'Delete',
+        'deleteStep' => 'Delete {step}',
+        'confirmDelete' => 'Delete {step}? Its arrows are deleted too.',
+        'cancel' => 'Cancel',
+        'stepText' => 'Text',
+        'shape' => 'Shape',
+        'box' => 'Box',
+        'terminal' => 'Start or end',
+        'decision' => 'Decision',
+        'color' => 'Color',
+        'noColor' => 'None',
+        'primary' => 'Primary',
+        'secondary' => 'Secondary',
+        'success' => 'Success',
+        'danger' => 'Danger',
+        'warning' => 'Warning',
+        'info' => 'Info',
+        'after' => 'Comes after',
+        'noStep' => 'No step',
+        'afterLabel' => 'Label of that arrow',
+        'leadsTo' => 'Leads to',
+        'arrowLabel' => 'Label of the arrow to {step}',
+        'added' => '{step} added.',
+        'changed' => '{step} changed.',
+        'deleted' => '{step} deleted.',
+        'failed' => 'The diagram could not be changed.',
+        'invalid' => 'Write a text of 200 characters at most, and choose a shape, a color and steps of this diagram.',
     ];
 
     // Text: about 7 px a character at 13 px, 16 px a line; lines wrap at 22 characters.
@@ -67,6 +105,14 @@ final class Diagram extends Component
     private ?string $url = null;
     private ?int $refresh = null;
     private bool $selectable = false;
+    private ?string $updateUrl = null;
+    private string $updateMethod = 'PATCH';
+    private ?string $createUrl = null;
+    private ?string $deleteUrl = null;
+    private string $deleteMethod = 'DELETE';
+    private ?string $csrfToken = null;
+    private string $csrfField = '_token';
+    private string $csrfHeader = 'X-CSRF-TOKEN';
 
     /** @var list<array{from: string, to: string, label: ?string}> */
     private array $edges = [];
@@ -283,6 +329,171 @@ final class Diagram extends Component
     }
 
     /**
+     * Makes the steps changeable, and where a change is sent, e.g. '/flows/1/steps/{id}' ({id}
+     * is the step's id): a form-encoded POST with `text`, `shape`, `color`, `next[]` (the steps
+     * it leads to) and `arrow[<step id>]` (their labels), `_method` and the CSRF token. Read it
+     * with stepChange(); refuse it with a 422 and InvalidStepChange::toArray(). Each step gets
+     * a Change form (in Steps as text; with JavaScript, clicking the step opens it too).
+     */
+    public function updateUrl(string $url, string $method = 'PATCH'): self
+    {
+        $method = strtoupper($method);
+        if (!in_array($method, ['POST', 'PUT', 'PATCH'], true)) {
+            throw new InvalidArgumentException(sprintf('Changes are sent with POST, PUT or PATCH, not %s.', $method));
+        }
+        $this->updateUrl = $url;
+        $this->updateMethod = $method;
+
+        return $this;
+    }
+
+    /**
+     * Adds an "Add a step" button, whose form is sent to this URL: a form-encoded POST with
+     * `text`, `shape`, `color`, `after` (the step it comes after) and `afterLabel`, `next[]` and
+     * `arrow[<step id>]`, and the CSRF token. Read it with newStep() and give the step an id.
+     */
+    public function createUrl(string $url): self
+    {
+        $this->createUrl = $url;
+
+        return $this;
+    }
+
+    /**
+     * Adds a Delete button to each step's Change form, sent to this URL ({id} is the step's id)
+     * after a confirmation, with `_method` and the CSRF token: delete the step and its arrows.
+     * Needs updateUrl().
+     */
+    public function deleteUrl(string $url, string $method = 'DELETE'): self
+    {
+        $method = strtoupper($method);
+        if (!in_array($method, ['POST', 'DELETE'], true)) {
+            throw new InvalidArgumentException(sprintf('Deletions are sent with POST or DELETE, not %s.', $method));
+        }
+        $this->deleteUrl = $url;
+        $this->deleteMethod = $method;
+
+        return $this;
+    }
+
+    public function csrf(string $token, string $field = '_token', string $header = 'X-CSRF-TOKEN'): self
+    {
+        $this->csrfToken = $token;
+        $this->csrfField = $field;
+        $this->csrfHeader = $header;
+
+        return $this;
+    }
+
+    /**
+     * Reads and checks a Change form ($_POST, $request->all()...) against this diagram's steps:
+     * the step ($id) cannot lead to itself, nor to a step the diagram does not have.
+     *
+     * @param array<mixed> $input
+     *
+     * @throws InvalidStepChange
+     */
+    public function stepChange(array $input, ?string $id = null): StepChange
+    {
+        [$text, $shape, $color] = $this->readStep($input);
+
+        return new StepChange($text, $shape, $color, $this->readNext($input, $id));
+    }
+
+    /**
+     * Reads and checks an Add a step form against this diagram's steps.
+     *
+     * @param array<mixed> $input
+     *
+     * @throws InvalidStepChange
+     */
+    public function newStep(array $input): NewStep
+    {
+        [$text, $shape, $color] = $this->readStep($input);
+        $after = self::scalar($input['after'] ?? null);
+        if ($after !== null && !$this->knows($after)) {
+            throw new InvalidStepChange($this->labels['invalid']);
+        }
+
+        return new NewStep(
+            $text,
+            $shape,
+            $color,
+            $after,
+            $after === null ? null : $this->readLabel($input['afterLabel'] ?? null),
+            $this->readNext($input, null),
+        );
+    }
+
+    /**
+     * @param array<mixed> $input
+     *
+     * @return array{string, string, ?string}
+     */
+    private function readStep(array $input): array
+    {
+        $text = is_string($input['text'] ?? null) ? trim($input['text']) : '';
+        $shape = $input['shape'] ?? 'box';
+        $color = $input['color'] ?? '';
+        if (
+            $text === '' || mb_strlen($text) > 200
+            || !in_array($shape, self::SHAPES, true)
+            || ($color !== '' && !in_array($color, self::COLORS, true))
+        ) {
+            throw new InvalidStepChange($this->labels['invalid']);
+        }
+
+        return [$text, $shape, $color === '' ? null : $color];
+    }
+
+    /**
+     * The checked steps of "Leads to" and their arrows' labels. The form's first value is
+     * empty: it says the list was sent, even with none checked.
+     *
+     * @param array<mixed> $input
+     *
+     * @return array<string, ?string>
+     */
+    private function readNext(array $input, ?string $id): array
+    {
+        $next = $input['next'] ?? [];
+        $labels = $input['arrow'] ?? [];
+        if (!is_array($next) || !is_array($labels)) {
+            throw new InvalidStepChange($this->labels['invalid']);
+        }
+        $steps = [];
+        foreach ($next as $step) {
+            if ($step === '') {
+                continue;
+            }
+            if (!is_string($step) || $step === $id || !$this->knows($step)) {
+                throw new InvalidStepChange($this->labels['invalid']);
+            }
+            $steps[$step] = $this->readLabel($labels[$step] ?? null);
+        }
+
+        return $steps;
+    }
+
+    private function readLabel(mixed $label): ?string
+    {
+        if ($label === null) {
+            return null;
+        }
+        if (!is_string($label) || mb_strlen(trim($label)) > 100) {
+            throw new InvalidStepChange($this->labels['invalid']);
+        }
+
+        return trim($label) === '' ? null : trim($label);
+    }
+
+    // A diagram built without steps (only to read a request) takes any step id.
+    private function knows(string $step): bool
+    {
+        return $this->nodes === [] ? strlen($step) <= 200 : isset($this->nodes[$step]);
+    }
+
+    /**
      * An arrow from one step to another, with an optional label ("Yes").
      */
     public function edge(string $from, string $to, ?string $label = null): self
@@ -316,13 +527,25 @@ final class Diagram extends Component
             'url' => $this->url,
             'refresh' => $this->url === null ? null : $this->refresh,
             'selectable' => $this->selectable ?: null,
+            'editable' => $this->editable() ?: null,
+            'csrf' => $this->editable() && $this->csrfToken !== null
+                ? ['field' => $this->csrfField, 'token' => $this->csrfToken, 'header' => $this->csrfHeader]
+                : null,
             'labels' => [
                 'image' => $this->imageName(),
                 'now' => $this->labels['now'],
                 'current' => $this->labels['current'],
                 'done' => $this->labels['done'],
+                ...($this->editable() ? array_intersect_key($this->labels, array_flip([
+                    'delete', 'cancel', 'confirmDelete', 'added', 'changed', 'deleted', 'failed',
+                ])) : []),
             ],
         ], static fn (mixed $value): bool => $value !== null);
+    }
+
+    private function editable(): bool
+    {
+        return $this->updateUrl !== null || $this->createUrl !== null;
     }
 
     public function render(): string
@@ -343,6 +566,12 @@ final class Diagram extends Component
                     ));
                 }
             }
+        }
+        if ($this->deleteUrl !== null && $this->updateUrl === null) {
+            throw new LogicException(sprintf(
+                'Diagram "%s" deletes steps from their Change form: it needs updateUrl().',
+                $this->id,
+            ));
         }
         foreach ([...($this->current === null ? [] : [$this->current]), ...$this->done] as $step) {
             if (!isset($this->nodes[$step])) {
@@ -383,7 +612,254 @@ final class Diagram extends Component
             ['class' => 'caelrik-diagram-scroll'],
             $this->svg($boxes, $back, $chains, $width, $height),
         ) . Html::tag('figcaption', ['class' => 'caelrik-diagram-caption'], Html::escape($this->label))
-            . $this->text($order));
+            . $this->addForm()
+            . $this->text($order)
+            . $this->changeForms()
+            . ($this->editable() ? Html::tag('p', [
+                'class' => 'visually-hidden',
+                'role' => 'status',
+                'data-caelrik-diagram-status' => true,
+            ], '') : ''));
+    }
+
+    private function changeForms(): string
+    {
+        if ($this->updateUrl === null) {
+            return '';
+        }
+        $forms = '';
+        foreach (array_keys($this->nodes) as $id) {
+            $forms .= $this->changeForm((string) $id);
+        }
+
+        return Html::tag('div', ['class' => 'caelrik-diagram-forms'], $forms);
+    }
+
+    /**
+     * The Add a step button and its form, in a popover: sent as a page without JavaScript.
+     */
+    private function addForm(): string
+    {
+        if ($this->createUrl === null) {
+            return '';
+        }
+        $popover = $this->id . '-add';
+        $steps = ['' => $this->labels['noStep']];
+        foreach ($this->nodes as $id => $node) {
+            $steps[(string) $id] = $node['text'];
+        }
+
+        return Html::tag('div', ['class' => 'caelrik-diagram-tools'], Html::tag('button', [
+            'type' => 'button',
+            'class' => 'btn btn-sm btn-outline-secondary caelrik-action-button caelrik-diagram-add',
+            'popovertarget' => $popover,
+        ], Icon::beside(Icon::make('plus-lg'), Html::escape($this->labels['add']))) . $this->popover(
+            $popover,
+            $this->labels['add'],
+            Html::tag('form', [
+                'action' => $this->createUrl,
+                'method' => 'post',
+                'data-caelrik-diagram-add' => true,
+            ], $this->hidden('POST')
+                . $this->stepFields($popover, '', 'box', null)
+                . $this->select($popover, 'after', $this->labels['after'], $steps, '')
+                . $this->input($popover, 'afterLabel', $this->labels['afterLabel'], '')
+                . $this->leadsTo($popover, null)
+                . $this->submit($this->labels['add'])),
+        ));
+    }
+
+    /**
+     * A step's Change form, in a popover opened from its button in Steps as text (and, with
+     * JavaScript, by clicking the step), with its Delete form under it.
+     */
+    private function changeForm(string $id): string
+    {
+        $node = $this->nodes[$id];
+        $popover = $this->formId($id);
+        $form = Html::tag('form', [
+            'class' => 'caelrik-diagram-change-form',
+            'action' => str_replace('{id}', rawurlencode($id), (string) $this->updateUrl),
+            'method' => 'post',
+            'data-step' => $id,
+        ], $this->hidden($this->updateMethod)
+            . $this->stepFields($popover, $node['text'], $node['shape'], $node['color'])
+            . $this->leadsTo($popover, $id)
+            . $this->submit($this->labels['save']));
+        $delete = $this->deleteUrl === null ? '' : Html::tag('form', [
+            'class' => 'caelrik-diagram-delete',
+            'action' => str_replace('{id}', rawurlencode($id), $this->deleteUrl),
+            'method' => 'post',
+            'data-step' => $id,
+        ], $this->hidden($this->deleteMethod) . Html::tag(
+            'button',
+            ['type' => 'submit', 'class' => 'btn btn-outline-danger btn-sm caelrik-action-button'],
+            Icon::beside(Icon::make('trash'), Html::escape($this->labels['delete']))
+            . Html::tag('span', ['class' => 'visually-hidden'], Html::escape(
+                ' ' . strtr($this->labels['deleteStep'], ['{step}' => $node['text']]),
+            )),
+        ));
+
+        return $this->popover($popover, strtr($this->labels['change'], ['{step}' => $node['text']]), $form . $delete);
+    }
+
+    private function popover(string $id, string $title, string $content): string
+    {
+        return Html::tag('div', [
+            'id' => $id,
+            'class' => 'caelrik-diagram-form',
+            'popover' => true,
+            'role' => 'dialog',
+            'aria-labelledby' => $id . '-title',
+        ], Html::tag('p', [
+            'class' => 'caelrik-diagram-form-title',
+            'id' => $id . '-title',
+        ], Html::escape($title)) . $content);
+    }
+
+    private function stepFields(string $form, string $text, string $shape, ?string $color): string
+    {
+        $colors = ['' => $this->labels['noColor']];
+        foreach (self::COLORS as $name) {
+            $colors[$name] = $this->labels[$name];
+        }
+        $shapes = [];
+        foreach (self::SHAPES as $name) {
+            $shapes[$name] = $this->labels[$name];
+        }
+
+        return $this->input($form, 'text', $this->labels['stepText'], $text, [
+            'required' => true,
+            'maxlength' => '200',
+            'autocomplete' => 'off',
+        ]) . $this->select($form, 'shape', $this->labels['shape'], $shapes, $shape)
+            . $this->select($form, 'color', $this->labels['color'], $colors, $color ?? '');
+    }
+
+    /**
+     * "Leads to": every other step, checked when an arrow goes to it, with its arrow's label.
+     */
+    private function leadsTo(string $form, ?string $id): string
+    {
+        $arrows = [];
+        foreach ($this->edges as $edge) {
+            if ($edge['from'] === $id) {
+                $arrows[$edge['to']] = $edge['label'] ?? '';
+            }
+        }
+        $rows = '';
+        foreach ($this->nodes as $other => $node) {
+            $other = (string) $other;
+            if ($other === $id) {
+                continue;
+            }
+            $box = $form . '-next-' . $this->part($other);
+            $check = Html::tag('input', [
+                'type' => 'checkbox',
+                'class' => 'form-check-input',
+                'id' => $box,
+                'name' => 'next[]',
+                'value' => $other,
+                'checked' => isset($arrows[$other]),
+            ]) . Html::tag('label', ['class' => 'form-check-label small', 'for' => $box], Html::escape($node['text']));
+            $rows .= Html::tag('div', ['class' => 'caelrik-diagram-next'], Html::tag(
+                'div',
+                ['class' => 'form-check'],
+                $check,
+            ) . Html::tag('input', [
+                    'type' => 'text',
+                    'class' => 'form-control form-control-sm',
+                    'name' => 'arrow[' . $other . ']',
+                    'value' => $arrows[$other] ?? '',
+                    'maxlength' => '100',
+                    'autocomplete' => 'off',
+                    'aria-label' => strtr($this->labels['arrowLabel'], ['{step}' => $node['text']]),
+                ]));
+        }
+        if ($rows === '') {
+            return '';
+        }
+
+        // The list right after the legend: Bootstrap floats a legend and clears only what follows it.
+        return Html::tag('fieldset', ['class' => 'caelrik-diagram-leads mb-3'], Html::tag(
+            'legend',
+            ['class' => 'form-label small mb-1'],
+            Html::escape($this->labels['leadsTo']),
+        ) . Html::tag('div', ['class' => 'caelrik-diagram-leads-list'], $rows)
+            . Html::tag('input', ['type' => 'hidden', 'name' => 'next[]', 'value' => '']));
+    }
+
+    /**
+     * @param array<string, mixed> $extra
+     */
+    private function input(string $form, string $name, string $label, string $value, array $extra = []): string
+    {
+        return Html::tag('div', ['class' => 'mb-2'], Html::tag(
+            'label',
+            ['class' => 'form-label small mb-1', 'for' => $form . '-' . $name],
+            Html::escape($label),
+        ) . Html::tag('input', array_merge([
+            'type' => 'text',
+            'class' => 'form-control form-control-sm',
+            'id' => $form . '-' . $name,
+            'name' => $name,
+            'value' => $value,
+        ], $extra)));
+    }
+
+    /**
+     * @param array<string, string> $options
+     */
+    private function select(string $form, string $name, string $label, array $options, string $value): string
+    {
+        $items = '';
+        foreach ($options as $key => $text) {
+            $items .= Html::tag('option', [
+                'value' => (string) $key,
+                'selected' => (string) $key === $value,
+            ], Html::escape($text));
+        }
+
+        return Html::tag('div', ['class' => 'mb-2'], Html::tag(
+            'label',
+            ['class' => 'form-label small mb-1', 'for' => $form . '-' . $name],
+            Html::escape($label),
+        ) . Html::tag('select', [
+            'class' => 'form-select form-select-sm',
+            'id' => $form . '-' . $name,
+            'name' => $name,
+        ], $items));
+    }
+
+    private function submit(string $label): string
+    {
+        return Html::tag('button', ['type' => 'submit', 'class' => 'btn btn-primary btn-sm'], Html::escape($label));
+    }
+
+    /**
+     * A form's hidden method (other than POST) and CSRF token.
+     */
+    private function hidden(string $method): string
+    {
+        $fields = $method === 'POST' ? '' : Html::tag('input', [
+            'type' => 'hidden',
+            'name' => '_method',
+            'value' => $method,
+        ]);
+        if ($this->csrfToken !== null) {
+            $fields .= Html::tag('input', [
+                'type' => 'hidden',
+                'name' => $this->csrfField,
+                'value' => $this->csrfToken,
+            ]);
+        }
+
+        return $fields;
+    }
+
+    private function formId(string $id): string
+    {
+        return $this->id . '-change-' . $this->part($id);
     }
 
     /**
@@ -685,7 +1161,7 @@ final class Diagram extends Component
                     'caelrik-diagram-node',
                     $id === $this->current ? 'is-current' : null,
                     $done ? 'is-done' : null,
-                    $node['url'] !== null || $this->selectable ? 'is-link' : null,
+                    $node['url'] !== null || $this->selectable || $this->updateUrl !== null ? 'is-link' : null,
                 ]),
                 'data-url' => $node['url'],
                 'data-step' => $id,
@@ -783,7 +1259,13 @@ final class Diagram extends Component
                     $url === null ? 'span' : 'a',
                     ['class' => 'caelrik-diagram-step', 'href' => $url],
                     Html::escape($this->nodes[$id]['text']),
-                ) . ($tags === [] ? '' : ' ' . Html::tag('span', ['class' => 'caelrik-diagram-tag'], Html::escape(
+                ) . ($this->updateUrl === null ? '' : ' ' . Html::tag('button', [
+                    'type' => 'button',
+                    'class' => 'btn btn-sm btn-link p-0 caelrik-diagram-change',
+                    'popovertarget' => $this->formId($id),
+                ], Icon::make('pencil') . Html::tag('span', ['class' => 'visually-hidden'], Html::escape(
+                    strtr($this->labels['change'], ['{step}' => $this->nodes[$id]['text']]),
+                )))) . ($tags === [] ? '' : ' ' . Html::tag('span', ['class' => 'caelrik-diagram-tag'], Html::escape(
                     '(' . implode(', ', $tags) . ')',
                 ))) . ($state === null
                     ? ''
@@ -794,7 +1276,11 @@ final class Diagram extends Component
             }
         }
 
-        return Html::tag('details', ['class' => 'caelrik-diagram-details'], Html::tag(
+        // Open when the diagram is edited: its Change buttons are in it.
+        return Html::tag('details', [
+            'class' => 'caelrik-diagram-details',
+            'open' => $this->updateUrl !== null,
+        ], Html::tag(
             'summary',
             [],
             Html::escape($this->labels['text']),
@@ -812,9 +1298,13 @@ final class Diagram extends Component
 
     private function stepId(string $id): string
     {
-        $part = preg_match('/^[A-Za-z0-9_-]+$/', $id) === 1 ? $id : 'h' . substr(md5($id), 0, 10);
+        return $this->id . '-step-' . $this->part($id);
+    }
 
-        return $this->id . '-step-' . $part;
+    // A step id as part of an HTML id: as it is, or hashed when it holds other characters.
+    private function part(string $id): string
+    {
+        return preg_match('/^[A-Za-z0-9_-]+$/', $id) === 1 ? $id : 'h' . substr(md5($id), 0, 10);
     }
 
     /**
