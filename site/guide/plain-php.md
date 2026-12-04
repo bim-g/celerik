@@ -75,7 +75,7 @@ Client-side validation is a convenience only: always validate again on the serve
 
 ## The example
 
-`examples/plain/` in the repository is a complete admin application, made only of Caelrik components: an [AdminLayout](../components/admin-layout) with a sidebar menu, a dashboard (stats, a chart, an agenda), and a page for each component: a server-side grid, charts, an editable calendar, forms with a rich text editor and uploads, a file manager, tabs, a modal and notifications, and the theme builder. A switch in the app bar changes between light and dark mode.
+`examples/plain/` in the repository is a complete admin application, made only of Caelrik components: an [AdminLayout](../components/admin-layout) with a sidebar menu, a dashboard (stats, a chart, an agenda), and a page for each component: a server-side grid, charts, an editable diagram, an editable calendar, forms with a rich text editor and uploads, a file manager, tabs, a modal and notifications, and the theme builder. A switch in the app bar changes between light and dark mode.
 
 ```bash
 composer install && npm install && npm run build

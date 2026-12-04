@@ -85,6 +85,10 @@ Diagram::make('order')->label('Order 12')->fromRows($steps)
 
 With endpoints, people add, change, link and delete steps. PHP checks each request against the diagram's steps, your code saves it, and the diagram is drawn again by PHP: its layout follows every change.
 
+Editing needs a server to save the steps, so this site has no live demo of it. The plain PHP example in the repository has a complete one, a leave request flow you can add to, change, link and delete: `examples/plain/diagram.php` (the endpoints) and `examples/plain/pages/diagram.php` (the page). Run `php -S localhost:8000 examples/plain/index.php` and open `/diagram`.
+
+It saves each step as a row (its text, shape, color, and the steps it leads to with their arrows' labels), draws the diagram with `fromRows()`, and answers a refused change with a 422 for the script and a notification for a page sent without JavaScript.
+
 ```php
 use Caelrik\Ui\Components\Diagram;
 use Caelrik\Ui\Data\InvalidStepChange;

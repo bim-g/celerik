@@ -68,6 +68,17 @@ if (preg_match('~^/gauges/(cpu|memory|disk|latency)\.json$~', $path, $gauge) ===
     exit;
 }
 
+// The live diagram of the documentation's demo (Diagram::url()->refresh()): the order moves on
+// a step each time, then starts again.
+if (str_starts_with($path, '/demo-api/diagram/')) {
+    $steps = ['paid', 'stock', 'pack', 'ship', 'end'];
+    $now = intdiv(time(), 2) % count($steps);
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode(['current' => $steps[$now], 'done' => array_slice($steps, 0, $now)]);
+    exit;
+}
+
 // The demos' requests (an action, a cell edit, a new row, a card moved) are answered as on
 // the documentation site: an edit is accepted quietly, anything else with a message. Nothing
 // is saved; the example's own pages have real endpoints.
@@ -122,6 +133,7 @@ $customTheme = ($_SESSION['custom'] ?? false) && isset($_SESSION['theme']) ? '/c
 
 // The endpoints, and the components their pages show.
 require __DIR__ . '/calendar.php';
+require __DIR__ . '/diagram.php';
 require __DIR__ . '/article.php';
 require __DIR__ . '/contact.php';
 require __DIR__ . '/ui.php';
