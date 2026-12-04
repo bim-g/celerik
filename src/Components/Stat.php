@@ -17,8 +17,9 @@ use Stringable;
  * A stat tile: a label, a value, a trend against a previous period and a sparkline.
  *
  * The trend's direction is said in words ("Up", "Down"), not only by its arrow and color; the
- * sparkline is an SVG drawn by PHP (no JavaScript, no inline styles) whose name gives its
- * values' range. Put several in Stats.
+ * sparkline is a Sparkline (an area drawn by ECharts, each value on hover) whose name gives its
+ * values' range; Caelrik.updateChart('{id}-sparkline', [values]) gives it new values. Put several
+ * in Stats.
  *
  *     Stat::make('revenue')->label('Revenue')->value('$12,400')
  *         ->trend(12.5, 'vs last month')->sparkline([8, 9, 12, 11, 14, 13, 16]);
@@ -33,8 +34,6 @@ final class Stat extends Component
     ];
 
     private const COLORS = ['primary', 'secondary', 'success', 'danger', 'warning', 'info'];
-    private const WIDTH = 100;
-    private const HEIGHT = 32;
 
     private string $label = '';
     private string $value = '';
@@ -110,7 +109,8 @@ final class Stat extends Component
     }
 
     /**
-     * The last values, oldest first (two or more numbers).
+     * The last values, oldest first (two or more numbers), drawn as a Sparkline whose id is the
+     * stat's followed by "-sparkline".
      *
      * @param list<int|float> $values
      */
@@ -226,24 +226,15 @@ final class Stat extends Component
         if ($this->sparkline === []) {
             return '';
         }
-        $line = implode(' ', Sparkline::points($this->sparkline, self::WIDTH, self::HEIGHT));
-        $area = '0,' . self::HEIGHT . ' ' . $line . ' ' . self::WIDTH . ',' . self::HEIGHT;
-        $name = Sparkline::describe($this->labels['sparkline'], $this->label, $this->sparkline);
 
-        return Html::tag('svg', [
-            'class' => 'caelrik-stat-sparkline',
-            'viewBox' => '0 0 ' . self::WIDTH . ' ' . self::HEIGHT,
-            'preserveAspectRatio' => 'none',
-            'role' => 'img',
-            'aria-label' => $name,
-            'focusable' => 'false',
-        ], Html::tag('polygon', ['class' => 'caelrik-stat-area', 'points' => $area], '')
-            . Html::tag('polyline', [
-                'class' => 'caelrik-stat-line',
-                'points' => $line,
-                'fill' => 'none',
-                'vector-effect' => 'non-scaling-stroke',
-            ], ''));
+        return Sparkline::make($this->id . '-sparkline')
+            ->label($this->label)
+            ->values($this->sparkline)
+            ->type('area')
+            ->color($this->color)
+            ->labels(['name' => $this->labels['sparkline']])
+            ->addClass('caelrik-stat-sparkline')
+            ->render();
     }
 
     private static function number(int|float $value): string

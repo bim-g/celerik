@@ -23,6 +23,20 @@ test.describe('dashboard', () => {
     await expect(link).toHaveAttribute('href', '/reports/revenue');
   });
 
+  test('a stat tile\'s sparkline is drawn by ECharts, shows each value on hover and takes new values', async ({ page }) => {
+    await open(page);
+    const sparkline = page.locator('#kpi-revenue-sparkline');
+    await expect(sparkline.locator('svg')).toBeVisible();
+    const box = await sparkline.boundingBox();
+    // As wide as the tile's body, above the label's link: hovering it shows the value.
+    expect(box.width).toBeGreaterThan(150);
+    await page.mouse.move(box.x + box.width - 4, box.y + box.height / 2);
+    await expect(page.locator('body > div').filter({ hasText: 'Revenue: 16' })).toBeVisible();
+
+    await page.evaluate(() => window.Caelrik.updateChart('kpi-revenue-sparkline', [5, 6, 30]));
+    await expect(page.getByRole('img', { name: 'Revenue, last 3 values: from 5 to 30, lowest 5, highest 30.' })).toBeVisible();
+  });
+
   test('a chart in a tile grows with it', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await open(page);

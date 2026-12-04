@@ -172,29 +172,6 @@ final class Sparkline extends Component
     }
 
     /**
-     * The points of a line through the values, in a width × height box: a 2-unit margin keeps
-     * the stroke inside, and equal values draw a line in the middle.
-     *
-     * @param list<float> $values
-     *
-     * @return list<string> "x,y" pairs
-     */
-    public static function points(array $values, int $width, int $height): array
-    {
-        $min = min($values);
-        $max = max($values);
-        $count = count($values);
-        $points = [];
-        foreach ($values as $index => $value) {
-            $x = $index * $width / ($count - 1);
-            $y = $max === $min ? $height / 2 : $height - 2 - ($value - $min) / ($max - $min) * ($height - 4);
-            $points[] = self::coordinate($x) . ',' . self::coordinate($y);
-        }
-
-        return $points;
-    }
-
-    /**
      * The name of a sparkline: the template with {label}, {count}, {first}, {last}, {min}, {max}.
      *
      * @param list<float> $values
@@ -235,10 +212,5 @@ final class Sparkline extends Component
         $text = number_format($value, 2, '.', ',');
 
         return str_contains($text, '.') ? rtrim(rtrim($text, '0'), '.') : $text;
-    }
-
-    private static function coordinate(float $value): string
-    {
-        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
     }
 }

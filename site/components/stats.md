@@ -21,7 +21,7 @@ Stat::make('revenue')
 ```
 
 - **The trend is said in words**: "▲ Up 12.5% vs last month". The arrow is hidden from screen readers, and the color (green when good, red when bad) only repeats what the words say.
-- **The sparkline** is an SVG drawn by PHP: no JavaScript, no inline styles. It is an image named after its values: "Revenue, last 7 values: from 8 to 16, lowest 8, highest 16." Its colors keep a 3:1 contrast in light and dark modes; in forced colors it uses the system's text color.
+- **The sparkline** is a [Sparkline](./gauge) drawn by ECharts as an area, the width of the tile; hovering it shows each value. It is an image named after its values: "Revenue, last 7 values: from 8 to 16, lowest 8, highest 16." Its colors keep a 3:1 contrast in light and dark modes; in forced colors it keeps them, in a frame. Its id is the stat's followed by `-sparkline`: `Caelrik.updateChart('revenue-sparkline', [9, 12, 16])` gives it new values, and its name follows.
 - **`labels(['up' => ..., 'down' => ..., 'flat' => ..., 'sparkline' => ...])`** translates them.
 
 ## A row of stats

@@ -1250,41 +1250,21 @@ html:not(.caelrik-js) {
   font-size: 0.875rem;
 }
 
-// The sparkline: text-emphasis colors keep 3:1 against the card (WCAG 1.4.11).
-.caelrik-stat-sparkline {
+// The sparkline (a Sparkline, drawn by ECharts) fills the tile's width; above the label's link,
+// so that hovering it shows each value. Text-emphasis colors keep 3:1 against the card.
+.caelrik-sparkline.caelrik-stat-sparkline {
+  position: relative;
+  z-index: 2;
   display: block;
   width: 100%;
   height: 2.5rem;
   margin-top: auto;
   padding-top: 0.5rem;
-  overflow: visible;
-}
-
-.caelrik-stat-line {
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.caelrik-stat-area {
-  fill: currentColor;
-  opacity: 0.12;
 }
 
 @each $color in primary, secondary, success, danger, warning, info {
-  .caelrik-stat-#{$color} :is(.caelrik-stat-sparkline, .caelrik-stat-label > .caelrik-icon) {
+  .caelrik-stat-#{$color} .caelrik-stat-label > .caelrik-icon {
     color: var(--bs-#{$color}-text-emphasis);
-  }
-}
-
-@media (forced-colors: active) {
-  .caelrik-stat-sparkline {
-    color: CanvasText !important;
-  }
-
-  .caelrik-stat-area {
-    display: none;
   }
 }
 
