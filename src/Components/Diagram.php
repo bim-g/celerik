@@ -6,6 +6,7 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Url;
 use InvalidArgumentException;
 use LogicException;
 
@@ -15,6 +16,11 @@ use LogicException;
  *   is drawn around the side. Each rank is ordered to cross fewer arrows.
  * - The SVG is an image named by the caption; under it, "Steps as text" lists every step and
  *   where each arrow leads ("Yes: Account created"), with links between the steps.
+ * - Built step by step, or from data: nodes() and edges(), or fromRows() (database rows).
+ * - With JavaScript, hovering a step (or focusing it in the text) highlights its arrows and the
+ *   steps they join. A step with a url is a link; selectable() sends caelrik:select.
+ * - state(): the current step and the steps done, also written as text; changed from a script
+ *   (Caelrik.updateDiagram(id, {current: 'valid', done: ['form']})) or from url() + refresh().
  *
  *     Diagram::make('signup')->label('Sign-up')
  *         ->node('form', 'Fill in the form')
@@ -33,6 +39,9 @@ final class Diagram extends Component
         'next' => 'Next',
         'start' => 'Start',
         'end' => 'End',
+        'current' => 'Current step',
+        'done' => 'Done',
+        'now' => 'Current step: {step}.',
     ];
 
     // Text: about 7 px a character at 13 px, 16 px a line; lines wrap at 22 characters.
@@ -46,8 +55,17 @@ final class Diagram extends Component
     private string $label = '';
     private string $direction = 'down';
 
-    /** @var array<string, array{text: string, shape: string, color: ?string}> */
+    /** @var array<string, array{text: string, shape: string, color: ?string, url: ?string}> */
     private array $nodes = [];
+
+    private ?string $current = null;
+
+    /** @var list<string> */
+    private array $done = [];
+
+    private ?string $url = null;
+    private ?int $refresh = null;
+    private bool $selectable = false;
 
     /** @var list<array{from: string, to: string, label: ?string}> */
     private array $edges = [];
@@ -85,9 +103,18 @@ final class Diagram extends Component
 
     /**
      * A step: a box (default), a terminal (start or end, rounded) or a decision (a diamond).
+     * With a url, the step is a link (relative, http or https).
      */
-    public function node(string $id, string $text, string $shape = 'box', ?string $color = null): self
-    {
+    public function node(
+        string $id,
+        string $text,
+        string $shape = 'box',
+        ?string $color = null,
+        ?string $url = null,
+    ): self {
+        if ($id === '') {
+            throw new InvalidArgumentException('A diagram step needs an id.');
+        }
         if (isset($this->nodes[$id])) {
             throw new InvalidArgumentException(sprintf('There is already a step "%s".', $id));
         }
@@ -100,7 +127,156 @@ final class Diagram extends Component
         if ($color !== null && !in_array($color, self::COLORS, true)) {
             throw new InvalidArgumentException(sprintf('Unknown diagram color "%s".', $color));
         }
-        $this->nodes[$id] = ['text' => $text, 'shape' => $shape, 'color' => $color];
+        $this->nodes[$id] = [
+            'text' => $text,
+            'shape' => $shape,
+            'color' => $color,
+            'url' => $url === null ? null : Url::safe($url),
+        ];
+
+        return $this;
+    }
+
+    /**
+     * Steps from arrays: ['id' => 'form', 'text' => 'Fill in the form', 'shape' => ..., 'color' => ...,
+     * 'url' => ...]; only id and text are needed.
+     *
+     * @param iterable<array<string, mixed>> $nodes
+     */
+    public function nodes(iterable $nodes): self
+    {
+        foreach ($nodes as $node) {
+            $this->node(
+                self::scalar($node['id'] ?? null) ?? '',
+                self::scalar($node['text'] ?? null) ?? '',
+                self::scalar($node['shape'] ?? null) ?? 'box',
+                self::scalar($node['color'] ?? null),
+                self::scalar($node['url'] ?? null),
+            );
+        }
+
+        return $this;
+    }
+
+    /**
+     * Arrows from arrays: ['from' => 'valid', 'to' => 'done', 'label' => 'Yes'].
+     *
+     * @param iterable<array<string, mixed>> $edges
+     */
+    public function edges(iterable $edges): self
+    {
+        foreach ($edges as $edge) {
+            $this->edge(
+                self::scalar($edge['from'] ?? null) ?? '',
+                self::scalar($edge['to'] ?? null) ?? '',
+                self::scalar($edge['label'] ?? null),
+            );
+        }
+
+        return $this;
+    }
+
+    /**
+     * Steps and their arrows from rows (arrays, or objects with public properties), such as
+     * database rows. The next field holds the step(s) it leads to: an id, a list of ids, or
+     * labelled arrows as [id => label] (['done' => 'Yes', 'form' => 'No']).
+     *
+     * @param iterable<array<string, mixed>|object> $rows
+     */
+    public function fromRows(
+        iterable $rows,
+        string $id = 'id',
+        string $text = 'text',
+        string $next = 'next',
+        ?string $shape = 'shape',
+        ?string $color = 'color',
+        ?string $url = null,
+    ): self {
+        $edges = [];
+        foreach ($rows as $row) {
+            $field = static function (?string $key) use ($row): mixed {
+                if ($key === null) {
+                    return null;
+                }
+
+                return is_array($row) ? ($row[$key] ?? null) : ($row->{$key} ?? null);
+            };
+            $step = self::scalar($field($id)) ?? '';
+            $this->node(
+                $step,
+                self::scalar($field($text)) ?? '',
+                self::scalar($field($shape)) ?? 'box',
+                self::scalar($field($color)),
+                self::scalar($field($url)),
+            );
+            $targets = $field($next);
+            if (is_array($targets)) {
+                foreach ($targets as $key => $value) {
+                    $edges[] = is_string($key)
+                        ? [$step, $key, self::scalar($value)]
+                        : [$step, self::scalar($value) ?? '', null];
+                }
+            } elseif (self::scalar($targets) !== null) {
+                $edges[] = [$step, (string) self::scalar($targets), null];
+            }
+        }
+        // Arrows once every step is known: a row may lead to a later one.
+        foreach ($edges as [$from, $to, $label]) {
+            $this->edge($from, $to, $label);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Where a process stands: the current step and the steps done. They are marked in the
+     * drawing (a thicker outline, a check mark) and written in the text.
+     *
+     * @param list<string> $done
+     */
+    public function state(?string $current = null, array $done = []): self
+    {
+        $this->current = $current === '' ? null : $current;
+        $this->done = array_values(array_unique(array_map('strval', $done)));
+
+        return $this;
+    }
+
+    /**
+     * An endpoint the diagram follows: it answers {"current": "valid", "done": ["form"]} when
+     * the state changes, or the diagram rendered again (HTML, the same id) when its steps do.
+     */
+    public function url(string $url): self
+    {
+        $safe = Url::safe($url);
+        if ($safe === null) {
+            throw new InvalidArgumentException(sprintf('Unsafe diagram url "%s".', $url));
+        }
+        $this->url = $safe;
+
+        return $this;
+    }
+
+    /**
+     * Loads url() again every $seconds, not while the page is hidden.
+     */
+    public function refresh(int $seconds): self
+    {
+        if ($seconds < 1) {
+            throw new InvalidArgumentException('A diagram refreshes every second at most.');
+        }
+        $this->refresh = $seconds;
+
+        return $this;
+    }
+
+    /**
+     * Steps without a url can be chosen: clicking one in the drawing, or its button in the text,
+     * sends caelrik:select ({id, text}) from the diagram.
+     */
+    public function selectable(bool $selectable = true): self
+    {
+        $this->selectable = $selectable;
 
         return $this;
     }
@@ -135,7 +311,17 @@ final class Diagram extends Component
 
     public function toArray(): array
     {
-        return [];
+        return array_filter([
+            'url' => $this->url,
+            'refresh' => $this->url === null ? null : $this->refresh,
+            'selectable' => $this->selectable ?: null,
+            'labels' => [
+                'image' => $this->imageName(),
+                'now' => $this->labels['now'],
+                'current' => $this->labels['current'],
+                'done' => $this->labels['done'],
+            ],
+        ], static fn (mixed $value): bool => $value !== null);
     }
 
     public function render(): string
@@ -155,6 +341,15 @@ final class Diagram extends Component
                         $end,
                     ));
                 }
+            }
+        }
+        foreach ([...($this->current === null ? [] : [$this->current]), ...$this->done] as $step) {
+            if (!isset($this->nodes[$step])) {
+                throw new LogicException(sprintf(
+                    'The state of diagram "%s" names an unknown step "%s".',
+                    $this->id,
+                    $step,
+                ));
             }
         }
 
@@ -420,10 +615,16 @@ final class Diagram extends Component
                 'class' => 'caelrik-diagram-edge' . (isset($back[$index]) ? ' is-loop' : ''),
                 'd' => $path,
                 'marker-end' => 'url(#' . $arrowId . ')',
+                'data-from' => $edge['from'],
+                'data-to' => $edge['to'],
             ], '');
             if ($edge['label'] !== null) {
                 $w = mb_strlen($edge['label']) * 6.6 + 12;
-                $labels .= Html::tag('g', ['class' => 'caelrik-diagram-edge-label'], Html::tag('rect', [
+                $labels .= Html::tag('g', [
+                    'class' => 'caelrik-diagram-edge-label',
+                    'data-from' => $edge['from'],
+                    'data-to' => $edge['to'],
+                ], Html::tag('rect', [
                     'x' => self::n($at[0] - $w / 2 + $dx),
                     'y' => self::n($at[1] - 9 + $dy),
                     'width' => self::n($w),
@@ -440,6 +641,8 @@ final class Diagram extends Component
 
         $nodes = '';
         foreach ($boxes as $id => $box) {
+            // Numeric ids ("12") are integer keys in PHP arrays.
+            $id = (string) $id;
             if (str_starts_with($id, self::WAYPOINT)) {
                 continue;
             }
@@ -475,7 +678,17 @@ final class Diagram extends Component
                 'text-anchor' => 'middle',
                 'dominant-baseline' => 'central',
             ], $tspans);
-            $nodes .= Html::tag('g', ['class' => 'caelrik-diagram-node', 'data-step' => $id], $shape . $text);
+            $done = in_array($id, $this->done, true);
+            $nodes .= Html::tag('g', [
+                'class' => Html::classes([
+                    'caelrik-diagram-node',
+                    $id === $this->current ? 'is-current' : null,
+                    $done ? 'is-done' : null,
+                    $node['url'] !== null || $this->selectable ? 'is-link' : null,
+                ]),
+                'data-url' => $node['url'],
+                'data-step' => $id,
+            ], $shape . $text . ($done ? self::mark($node['shape'], $x, $y, $halfW, $halfH) : ''));
         }
 
         $w = $width + 2 * $margin + ($down ? $side : 0);
@@ -496,8 +709,32 @@ final class Diagram extends Component
             'height' => self::n($h),
             'viewBox' => '0 0 ' . self::n($w) . ' ' . self::n($h),
             'role' => 'img',
-            'aria-label' => strtr($this->labels['image'], ['{label}' => $this->label]),
+            'aria-label' => $this->imageName()
+                . ($this->current === null
+                    ? ''
+                    : ' ' . strtr($this->labels['now'], ['{step}' => $this->nodes[$this->current]['text']])),
         ], Html::tag('defs', [], $marker) . $edges . $nodes . $labels);
+    }
+
+    private function imageName(): string
+    {
+        return strtr($this->labels['image'], ['{label}' => $this->label]);
+    }
+
+    /**
+     * The check mark of a step done: a disc on its top right corner (on a decision's edge).
+     */
+    private static function mark(string $shape, float $x, float $y, float $halfW, float $halfH): string
+    {
+        [$cx, $cy] = $shape === 'decision' ? [$x + $halfW / 2, $y - $halfH / 2] : [$x + $halfW - 2, $y - $halfH + 2];
+
+        return Html::tag('g', ['class' => 'caelrik-diagram-mark'], Html::tag('circle', [
+            'cx' => self::n($cx),
+            'cy' => self::n($cy),
+            'r' => '8',
+        ], '') . Html::tag('path', [
+            'd' => sprintf('M%s %sl3 3l5-6', self::n($cx - 4), self::n($cy)),
+        ], ''));
     }
 
     /**
@@ -533,13 +770,24 @@ final class Diagram extends Component
                 if ($links === []) {
                     $tags[] = $this->labels['end'];
                 }
-                $items .= Html::tag('li', ['id' => $this->stepId($id)], Html::tag(
-                    'span',
-                    ['class' => 'caelrik-diagram-step'],
+                $state = $id === $this->current
+                    ? $this->labels['current']
+                    : (in_array($id, $this->done, true) ? $this->labels['done'] : null);
+                $url = $this->nodes[$id]['url'];
+                $items .= Html::tag('li', [
+                    'id' => $this->stepId($id),
+                    'data-step' => $id,
+                    'aria-current' => $id === $this->current ? 'step' : null,
+                ], Html::tag(
+                    $url === null ? 'span' : 'a',
+                    ['class' => 'caelrik-diagram-step', 'href' => $url],
                     Html::escape($this->nodes[$id]['text']),
                 ) . ($tags === [] ? '' : ' ' . Html::tag('span', ['class' => 'caelrik-diagram-tag'], Html::escape(
                     '(' . implode(', ', $tags) . ')',
-                ))) . ($links === []
+                ))) . ($state === null
+                    ? ''
+                    : ' ' . Html::tag('span', ['class' => 'caelrik-diagram-state'], Html::escape('(' . $state . ')')))
+                    . ($links === []
                     ? ''
                     : Html::tag('span', ['class' => 'caelrik-diagram-links'], implode(' · ', $links))));
             }
@@ -550,6 +798,15 @@ final class Diagram extends Component
             [],
             Html::escape($this->labels['text']),
         ) . Html::tag('ol', ['class' => 'caelrik-diagram-steps'], $items));
+    }
+
+    private static function scalar(mixed $value): ?string
+    {
+        if ($value === null || $value === '' || (!is_scalar($value) && !$value instanceof \Stringable)) {
+            return null;
+        }
+
+        return (string) $value;
     }
 
     private function stepId(string $id): string

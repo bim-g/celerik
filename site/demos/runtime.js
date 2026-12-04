@@ -33,6 +33,7 @@
   var send = window.fetch.bind(window);
   var liveValue = 42;
   var gaugeValues = {};
+  var diagramStep = 0;
   window.fetch = function (resource, init) {
     var url = new URL(typeof resource === 'string' ? resource : resource.url, window.location.href);
     if (url.pathname.indexOf('/demo-api/') === -1) {
@@ -45,6 +46,15 @@
       return Promise.resolve(new Response(JSON.stringify({ value: gaugeValues[name] }), {
         status: 200, headers: { 'Content-Type': 'application/json' },
       }));
+    }
+    // A live diagram (Diagram::url()->refresh()): the order moves on a step each time, then
+    // starts again.
+    if (url.pathname.indexOf('/demo-api/diagram/') !== -1) {
+      var steps = ['paid', 'stock', 'pack', 'ship', 'end'];
+      diagramStep = (diagramStep + 1) % steps.length;
+      return Promise.resolve(new Response(JSON.stringify({
+        current: steps[diagramStep], done: steps.slice(0, diagramStep),
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     }
     // A live chart (Chart::url()->refresh()): a value that moves a little each time.
     if (url.pathname.indexOf('/demo-api/chart/') !== -1) {

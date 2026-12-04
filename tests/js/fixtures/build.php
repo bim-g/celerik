@@ -493,6 +493,16 @@ $fixtures = [
         ->edge('form', 'valid')
         ->edge('valid', 'done', 'Yes')
         ->edge('valid', 'form', 'No'),
+    'diagram-live' => Diagram::make('order')->label('Order')
+        ->fromRows([
+            ['id' => 'paid', 'text' => 'Order paid', 'shape' => 'terminal', 'next' => 'stock', 'url' => '/orders/12'],
+            ['id' => 'stock', 'text' => 'In stock?', 'shape' => 'decision', 'next' => ['ship' => 'Yes', 'wait' => 'No']],
+            ['id' => 'wait', 'text' => 'Order from the supplier', 'next' => 'ship'],
+            ['id' => 'ship', 'text' => 'Ship it', 'next' => 'end'],
+            ['id' => 'end', 'text' => 'Delivered', 'shape' => 'terminal', 'color' => 'success'],
+        ], url: 'url')
+        ->state('stock', ['paid'])
+        ->selectable(),
 
     'mediaplayer' => MediaPlayer::make('podcast')->audio()->label('Episode 12')->source('/media/12.mp3', 'audio/mpeg')
         ->transcript([[0, 'Welcome back.', 'Ada'], [65, 'Today: Caelrik.'], [130, 'Goodbye.']]),

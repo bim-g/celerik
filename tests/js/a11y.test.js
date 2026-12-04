@@ -192,6 +192,15 @@ describe('accessibility (axe-core, WCAG 2.1 AA)', () => {
     expect(await violations()).toEqual([]);
   });
 
+  test('diagram: links, buttons and a state, enhanced', async () => {
+    const { initDiagram } = await import('../../resources/js/diagram.js');
+    const diagram = loadFixture('diagram-live');
+    diagram.querySelector('details').open = true;
+    expect(await violations()).toEqual([]);
+    initDiagram(diagram, readOptions(diagram)).applyState({ current: 'ship', done: ['paid', 'stock', 'wait'] });
+    expect(await violations()).toEqual([]);
+  });
+
   test('QR codes and barcodes: named images and their values as text', async () => {
     for (const name of ['qrcode', 'qrcode-hidden', 'barcode', 'barcode-code128']) {
       loadFixture(name);

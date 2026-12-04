@@ -118,7 +118,7 @@ The **Phase** column refers to the [roadmap](ROADMAP.md); "–" means not yet sc
 | Sparkline | Apache ECharts | Apache 2.0 | 7 ✅ (`Stat::sparkline()`), 8 ✅ (`Sparkline`) |
 | Gauges (radial / linear) | Apache ECharts, in a `role="meter"` | Apache 2.0 | 8 ✅ (`Gauge`) |
 | Map | Leaflet | BSD-2 | 8 ✅ (`Map`) |
-| Diagram | Native (a flowchart drawn by PHP as an SVG; Mermaid's `<style>` elements break a strict CSP) | – | 8 ✅ (`Diagram`) |
+| Diagram | Native (a flowchart laid out and drawn by PHP as an SVG, made interactive and live by a small script; Mermaid's `<style>` elements break a strict CSP) | – | 8 ✅ (`Diagram`) |
 | OrgChart | Native (nested lists drawn by CSS) | – | 8 ✅ (`OrgChart`) |
 | QRCode | Native (an encoder in PHP drawing an SVG: no JavaScript needed) | – | 8 ✅ (`QrCode`) |
 | Barcode | Native (Code 128 and EAN-13 drawn by PHP as an SVG) | – | 8 ✅ (`Barcode`) |
