@@ -35,6 +35,12 @@ final class AccordionCardSplitterTest extends TestCase
             $html,
         );
         self::assertSame([], $accordion->toArray());
+
+        $icon = Accordion::make('help')->panel('Shipping', 'Two days.', icon: 'truck')->render();
+        self::assertMatchesRegularExpression(
+            '#aria-controls="help-panel-1"><svg [^>]*class="[^"]*caelrik-icon-start[^"]*"[^>]*>.*</svg>Shipping</button>#s',
+            $icon,
+        );
         self::assertSame(['multiple' => true], $accordion->multiple()->toArray());
     }
 

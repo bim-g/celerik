@@ -10,7 +10,7 @@ Containers for a page's content: panels that open and close (the Telerik PanelBa
 
 ```php
 Accordion::make('faq')
-    ->panel('Shipping', 'We ship within two days.', open: true)
+    ->panel('Shipping', 'We ship within two days.', open: true, icon: 'truck')
     ->panel('Returns', Html::raw('<p>Thirty days, <a href="/returns">free</a>.</p>'))
     ->multiple();   // panels open on their own; by default, one at a time
 ```
@@ -97,7 +97,7 @@ Contents (`$content`, `body()`, `footer()`) are a component or `Html::raw()`; a 
 | Method | Default | Use |
 |---|---|---|
 | `Accordion::make($id)` | an id of its own | The element's `id`. |
-| `panel($title, $content, $open = false)` | **one panel at least** | A panel: its heading, its content, and whether it is open at first. |
+| `panel($title, $content, $open = false, $icon = null)` | **one panel at least** | A panel: its heading, its content, and whether it is open at first. `$icon`, before the title, is a [Bootstrap icon](../guide/icons)'s name, an `Icon`, or HTML you trust. |
 | `multiple($multiple = true)` | off | Panels open and close on their own; by default, opening one closes the others. |
 | `headingLevel($level)` | `3` | The headings' level: 2 to 6. |
 
