@@ -6,6 +6,7 @@ namespace Caelrik\Ui\Components;
 
 use Caelrik\Ui\Component;
 use Caelrik\Ui\Support\Html;
+use Caelrik\Ui\Support\Icon;
 use InvalidArgumentException;
 use LogicException;
 use Stringable;
@@ -19,12 +20,12 @@ use Stringable;
  * between the headings. Without JavaScript, every panel is shown.
  *
  *     Accordion::make('faq')
- *         ->panel('Shipping', 'We ship within two days.', open: true)
+ *         ->panel('Shipping', 'We ship within two days.', open: true, icon: 'truck')
  *         ->panel('Returns', Html::raw('<p>Thirty days, <a href="/returns">free</a>.</p>'));
  */
 final class Accordion extends Component
 {
-    /** @var list<array{title: string, content: string|Stringable, open: bool}> */
+    /** @var list<array{title: string, content: string|Stringable, open: bool, icon: string|Stringable|null}> */
     private array $panels = [];
 
     private bool $multiple = false;
@@ -41,10 +42,16 @@ final class Accordion extends Component
      * @param string $title Its heading, which holds the button that opens it.
      * @param string|Stringable $content A component, or Html::raw(); a string is escaped text.
      * @param bool $open True: open at first.
+     * @param string|Stringable|null $icon Before the title: a Bootstrap icon's name ('truck'), an Icon,
+     *     HTML you trust, or null for none.
      */
-    public function panel(string $title, string|Stringable $content, bool $open = false): self
-    {
-        $this->panels[] = ['title' => $title, 'content' => $content, 'open' => $open];
+    public function panel(
+        string $title,
+        string|Stringable $content,
+        bool $open = false,
+        string|Stringable|null $icon = null,
+    ): self {
+        $this->panels[] = ['title' => $title, 'content' => $content, 'open' => $open, 'icon' => $icon];
 
         return $this;
     }
@@ -99,7 +106,7 @@ final class Accordion extends Component
                 'id' => $button,
                 'aria-expanded' => 'true',
                 'aria-controls' => $region,
-            ], Html::escape($panel['title'])));
+            ], Icon::beside(Icon::from($panel['icon']), Html::escape($panel['title']))));
             $body = Html::tag('div', [
                 'class' => 'accordion-collapse',
                 'id' => $region,
