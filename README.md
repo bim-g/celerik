@@ -96,6 +96,41 @@ Content passed to Modal and Tabs follows one rule: a string is escaped text, and
 
 The full Telerik → open-source mapping is in [Components.md](Components.md).
 
+## How it compares
+
+|  | Caelrik UI | Telerik UI for PHP | Filament | React, Vue or Angular suites | Libraries wired by hand |
+|---|---|---|---|---|---|
+| **License** | MIT, free; no paid edition | Commercial | MIT, free | Mostly MIT; some advanced parts paid | Each its own |
+| **Server** | Any PHP; Laravel and Symfony adapters | Any PHP | Laravel only | Any, through an API you write | Any |
+| **You write** | PHP | PHP, which writes Kendo UI's JavaScript widgets | PHP, with Livewire | JavaScript or TypeScript | JavaScript, glue for each library |
+| **Styling** | Bootstrap 5.3 | Kendo UI themes | Tailwind CSS | The suite's own | Each library's own |
+| **Build step** | None | None | None to use; Vite for a custom theme | Required | Depends |
+| **Without JavaScript** | Every component renders working HTML | Widgets need JavaScript | Needs JavaScript | Needs JavaScript, unless rendered on the server | Depends |
+| **Made for** | PHP pages rendered on the server: admin, business screens, dashboards | Wide catalogue for business apps | Admin panels in Laravel | Single-page apps | One need at a time |
+| **Maturity** | Before 1.0, one main maintainer | Years, with a company's support | Large community | Large communities | Varies |
+
+As of December 2026; check each project for its current state.
+
+### Advantages
+
+- **One definition in PHP**: the component that renders a grid or a chart also answers its data requests (`respond()`).
+- **No build step**: `composer require`, or the CDN; Node.js is not needed.
+- **HTML first**: components render real HTML that works before the script runs, or without it.
+- **Accessible and secure by default**: WCAG 2.2 AA with the WAI-ARIA patterns; text escaped unless you pass trusted HTML; CSRF tokens on requests; no inline script or style, so a strict CSP works.
+- **Any PHP application**: plain PHP, Blade or Twig, with no framework required.
+- **Proven libraries**, each loaded only on the pages that use it.
+- **Yours to adapt**: every text through `labels()`, the look through Bootstrap's variables and the Theme builder.
+
+### Limitations
+
+- **Before 1.0**: a minor version can change the API; the [changelog](CHANGELOG.md) lists what to change.
+- **One main maintainer**, so far. Contributions are welcome: see [CONTRIBUTING](CONTRIBUTING.md).
+- **Bootstrap 5.3 only**: a Tailwind application would carry two styles.
+- **jQuery on every page**, for now: only form validation and the File Manager need it ([#343](https://github.com/kivudesign/caelrik/issues/343)).
+- **Many libraries to keep up to date**, two of them without recent releases: Parsley.js ([#342](https://github.com/kivudesign/caelrik/issues/342)) and Notyf ([#344](https://github.com/kivudesign/caelrik/issues/344)).
+- **Not for single-page apps**: an interface written in React, Vue or Angular is better served by its framework's suite.
+- **Breadth still growing**: the [roadmap](ROADMAP.md) lists the components to come; some are not yet as deep as a commercial suite's.
+
 ## Themes
 
 Caelrik UI is **Bootstrap 5.3**, in light and dark mode (`<html data-bs-theme="dark">`): load `caelrik.css` after Bootstrap with `<x-caelrik-assets />`, `{{ caelrik_assets() }}` or `Assets::tags($url)`. Every component is checked for WCAG 2.2 AA contrast in both modes, automatically and in a browser with axe-core. (The Material and Tailwind looks of 0.1.x were removed in 0.2.0; see [THEMING.md](THEMING.md).)
