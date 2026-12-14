@@ -59,19 +59,17 @@ Data grids, charts, forms (uploads, a rich text editor, selects, dates, wizards)
 
 Each one, with a live demo and its methods: **[Components](https://kivudesign.github.io/caelrik/components/)**.
 
-The Telerik UI component each one stands for, and the open-source library behind it: [Components.md](Components.md).
-
 ## How it compares
 
-|  | Caelrik UI | Telerik UI for PHP | Filament | React, Vue or Angular suites | Libraries wired by hand |
-|---|---|---|---|---|---|
-| **License** | MIT, free; no paid edition | Commercial | MIT, free | Mostly MIT; some advanced parts paid | Each its own |
-| **Server** | Any PHP; Laravel and Symfony adapters | Any PHP | Laravel only | Any, through an API you write | Any |
-| **You write** | PHP | PHP, which writes Kendo UI's JavaScript widgets | PHP, with Livewire | JavaScript or TypeScript | JavaScript, glue for each library |
-| **Styling** | Bootstrap 5.3 | Kendo UI themes | Tailwind CSS | The suite's own | Each library's own |
-| **Build step** | None | None | None to use; Vite for a custom theme | Required | Depends |
-| **Without JavaScript** | Every component renders working HTML | Widgets need JavaScript | Needs JavaScript | Needs JavaScript, unless rendered on the server | Depends |
-| **Made for** | PHP pages rendered on the server: admin, business screens, dashboards | Wide catalogue for business apps | Admin panels in Laravel | Single-page apps | One need at a time |
+|  | Caelrik UI | Telerik UI for PHP | Filament | Libraries wired by hand |
+|---|---|---|---|---|
+| **License** | MIT, free; no paid edition | Commercial | MIT, free | Each its own |
+| **Server** | Any PHP; Laravel and Symfony adapters | Any PHP | Laravel only | Any |
+| **You write** | PHP | PHP, which writes Kendo UI's JavaScript widgets | PHP, with Livewire | JavaScript, glue for each library |
+| **Styling** | Bootstrap 5.3 | Kendo UI themes | Tailwind CSS | Each library's own |
+| **Build step** | None | None | None to use; Vite for a custom theme | Depends |
+| **Without JavaScript** | Every component renders working HTML | Widgets need JavaScript | Needs JavaScript | Depends |
+| **Made for** | PHP pages rendered on the server: admin, business screens, dashboards | Wide catalogue for business apps | Admin panels in Laravel | One need at a time |
 
 As of December 2026; check each project for its current state.
 
