@@ -2,8 +2,6 @@
 
 # Caelrik UI
 
-> **Formerly Celerik UI.** From 0.7.0 the project is Caelrik UI: `caelrik/ui` on Packagist, `@caelrik/ui` on npm, the `Caelrik\Ui` namespace and the `caelrik-` prefix. The [changelog](CHANGELOG.md) lists every name to change.
-
 [![CI](https://github.com/kivudesign/caelrik/actions/workflows/ci.yml/badge.svg)](https://github.com/kivudesign/caelrik/actions/workflows/ci.yml)
 [![Documentation](https://img.shields.io/badge/docs-kivudesign.github.io%2Fcaelrik-0a58ca)](https://kivudesign.github.io/caelrik/)
 
@@ -57,44 +55,9 @@ Releases include the built bundle (`public/`), so no Node.js is needed to instal
 
 ## Components
 
-| Component | PHP class | Library | Highlights |
-|---|---|---|---|
-| Grid | `Components\Grid` | DataTables 3 | Client-side or Ajax (server-side), column filters, totals and groups, inline editing, new rows, columns to show or hide, row actions, selection and bulk actions, export, caption, column whitelisting |
-| ListView | `Components\ListView` | – | Items with a title, link, description, meta texts, picture and actions; pager, search and sort, client- or server-side; list or cards |
-| TreeView | `Components\TreeView` | – | WAI-ARIA tree: links, single selection or checkboxes (with mixed parents) posted with forms, children loaded on demand, from nested arrays or flat rows |
-| TreeList | `Components\TreeList` | – | WAI-ARIA treegrid: nested rows from flat or nested data, open and close, keyboard between rows and cells, expand and collapse all, row actions |
-| TaskBoard | `Components\TaskBoard` | SortableJS 1 | Kanban columns with limits; cards dragged, moved from the keyboard (announced), or with a Move form that works without JavaScript (WCAG 2.5.7); cards and columns added from the board |
-| AdminLayout, Navigation, Breadcrumb, UserMenu | `Components\AdminLayout`, ... | Bootstrap 5 | App bar, sidebar navigation (offcanvas on small screens, shown without JavaScript), breadcrumb, user menu, skip link; current page marked |
-| MenuButton, SplitButton, Toolbar, ContextMenu | `Components\MenuButton`, ... | – | WAI-ARIA menu buttons with links and actions, a split button, a one-tab-stop toolbar, a context menu (right click, Shift+F10) filled from the target's data |
-| Accordion, Card, Splitter | `Components\Accordion`, ... | Bootstrap 5 | WAI-ARIA accordion (one or several open), cards with a covering title link and actions, resizable panes (window splitter: keys, drag, remembered sizes, CSP-safe) |
-| Tile layout | `Components\TileLayout` | Bootstrap 5 | Dashboard tiles on a grid of columns, moved and resized with one-click tools, arrow keys or a drag, announced, remembered, CSP-safe |
-| Stats | `Components\Stat`, `Components\Stats` | – | Stat tiles with a trend said in words and a sparkline (drawn by ECharts) named by its values; rows of stats; dashboard widgets in a tile layout |
-| Display elements | `Components\Badge`, `Avatar`, `Chip`, `Tooltip`, `Popover`, `Progress`, `Loader`, `Skeleton` | Bootstrap 5 | Badges with hidden text; avatars named with a status shaped as well as colored; removable and filter chips; WCAG 1.4.13 tooltips; native-disclosure popovers; native progress bars and SVG circles that follow a server operation (polling or Server-Sent Events); loaders and skeletons as status regions |
-| Timeline, Carousel | `Components\Timeline`, `Components\Carousel` | – | A named ordered list of events with dates, markers or icons and a current step, on one or both sides of the line, live from the server (polling or Server-Sent Events) with new events said to screen readers; a WAI-ARIA carousel with pictures or HTML slides, a button per slide, swipe, and automatic rotation that pauses, stops and respects reduced motion |
-| Gauges, Sparklines | `Components\Gauge`, `Components\Sparkline` | Apache ECharts 6 | Dials with a needle or bar meters with named bands and a target, the value text saying it all, live with `url()` and `refresh()` or `Caelrik.updateChart()`; line, area and bar sparklines the size of a word, named by their range, each value on hover; without JavaScript, the gauge's value and band are written |
-| Gantt | `Components\Gantt` | – | A table of tasks (dates, progress, dependencies) whose last column is the timeline: bars and milestones drawn by PHP, a day, week or month scale, today's line, dependency arrows; scrolls sideways with the task names kept in view |
-| Map | `Components\Map` | Leaflet 1.9 | Markers with popups, and the same places written as a list (the text alternative) with "Show on map" buttons; a named, keyboard-driven map region, named marker buttons, no wheel trap, reduced motion, dark tiles; OpenStreetMap or your own tiles |
-| Org chart | `Components\OrgChart` | – | People in nested lists drawn as a tree by CSS (an indented list in narrow containers), from nodes or database rows; collapsible teams with named buttons, a search field that opens teams and goes to each person found, every team shown or hidden, one team shown alone with a path back up, people who light up their managers and are chosen, teams loaded from an endpoint when opened, and people added, changed, moved and removed with forms |
-| QR code | `Components\QrCode` | – | A QR code drawn by PHP as an SVG (any text, levels L to H, versions 1 to 40), with its value written under it, as a link for a web address |
-| Barcode | `Components\Barcode` | – | A Code 128 or EAN-13 barcode drawn by PHP as an SVG, with its value written under it (the EAN-13 check digit added or checked) |
-| Media player | `Components\MediaPlayer` | Plyr | Video or audio with the same accessible controls in every browser, captions, subtitles and descriptions, and a transcript that plays from any line |
-| PDF viewer | `Components\PdfViewer` | PDF.js | A PDF's pages with a text layer (read by screen readers, found by the browser's search), previous and next, a page number, zoom, and a download link always there |
-| Diagram | `Components\Diagram` | – | Flowcharts laid out and drawn by PHP as an SVG (boxes, terminals, decisions, labelled arrows, loops, lanes for long arrows), downwards or to the right, with every step and arrow also written as linked text; built from arrays or database rows, steps that light up their arrows, open a link or are chosen, a current step and steps done that follow a script or an endpoint, and steps added, changed, linked and deleted with forms |
-| Record view | `Components\RecordView` | – | A read-only record by sections (Filament's infolists): text, links, dates, numbers, yes/no, badges, lists, pictures; placeholders for empty values; 1 to 4 columns |
-| Chart | `Components\Chart` | Apache ECharts 6 | Line, bar, pie, doughnut, radar, polar area, scatter and bubble; heatmaps, treemaps, funnels, sankeys and more through `options()`; ECharts themes; embedded or remote data, `fromRows()`, hidden data table as text alternative |
-| Form | `Components\Form` | Parsley.js, Inputmask | HTML5 rules, masks, CSRF, method spoofing, server errors and old input |
-| File upload | `Field::file()` + `Upload\UploadHandler` | FilePond 4 | Async or classic uploads; real MIME detection, extension whitelist, random names; falls back to a plain file input |
-| Rich text editor | `Field::editor()` + `Support\EditorHtml` | Quill 2 | Toolbar presets, accessible labelling, server-side sanitizing (`symfony/html-sanitizer`) |
-| Modal | `Components\Modal` | Bootstrap 5 | Labelled dialog, footer buttons that submit a form inside, opens on load after server errors |
-| Tabs | `Components\Tabs` | Bootstrap 5 | WAI-ARIA tabs with arrow keys, tabs/pills/underline styles, justified, aligned or vertical, selected tab kept in the URL hash |
-| Notification | `Components\Notification` | Notyf 3 | Toasts from flash messages (`fromFlash()`) or `Caelrik.notify()`; messages are always text; errors stay until dismissed |
-| Scheduler | `Components\Scheduler` | FullCalendar 6 (MIT plugins) | Month, week, day and list views; create, move, resize and delete through your endpoints (also from the keyboard), rolled back if the server refuses |
-| Theme builder | `Components\ThemeBuilder` + `Theme\Theme` | – | Edit theme tokens with a live preview of your components and a contrast report; export CSS or JSON; see [THEMING.md](THEMING.md) |
-| File manager | `Components\FileManager` + `FileManager\FileManagerConnector` | elFinder 2.1 | Locked-down local volume, mandatory authorization, content-checked uploads, elFinder CSRF plus the framework's; see [SECURITY.md](SECURITY.md#file-manager) |
+Data grids, charts, forms (uploads, a rich text editor, selects, dates, wizards), a scheduler, a Gantt chart, a file manager, modals, tabs and notifications, and more: navigation, cards, dashboards, maps, diagrams.
 
-Content passed to Modal and Tabs follows one rule: a string is escaped text, and a `Stringable` (another component, or `Html::raw()` for markup you trust) is inserted as HTML.
-
-The full Telerik → open-source mapping is in [Components.md](Components.md).
+Each one, with a live demo and its methods: **[Components](https://kivudesign.github.io/caelrik/components/)**.
 
 ## How it compares
 
