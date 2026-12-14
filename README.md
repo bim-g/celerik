@@ -59,6 +59,8 @@ Data grids, charts, forms (uploads, a rich text editor, selects, dates, wizards)
 
 Each one, with a live demo and its methods: **[Components](https://kivudesign.github.io/caelrik/components/)**.
 
+The Telerik UI component each one stands for, and the open-source library behind it: [Components.md](Components.md).
+
 ## How it compares
 
 |  | Caelrik UI | Telerik UI for PHP | Filament | React, Vue or Angular suites | Libraries wired by hand |
@@ -70,7 +72,6 @@ Each one, with a live demo and its methods: **[Components](https://kivudesign.gi
 | **Build step** | None | None | None to use; Vite for a custom theme | Required | Depends |
 | **Without JavaScript** | Every component renders working HTML | Widgets need JavaScript | Needs JavaScript | Needs JavaScript, unless rendered on the server | Depends |
 | **Made for** | PHP pages rendered on the server: admin, business screens, dashboards | Wide catalogue for business apps | Admin panels in Laravel | Single-page apps | One need at a time |
-| **Maturity** | Before 1.0, one main maintainer | Years, with a company's support | Large community | Large communities | Varies |
 
 As of December 2026; check each project for its current state.
 
@@ -86,8 +87,6 @@ As of December 2026; check each project for its current state.
 
 ### Limitations
 
-- **Before 1.0**: a minor version can change the API; the [changelog](CHANGELOG.md) lists what to change.
-- **One main maintainer**, so far. Contributions are welcome: see [CONTRIBUTING](CONTRIBUTING.md).
 - **Bootstrap 5.3 only**: a Tailwind application would carry two styles.
 - **jQuery on every page**, for now: only form validation and the File Manager need it ([#343](https://github.com/kivudesign/caelrik/issues/343)).
 - **Many libraries to keep up to date**, two of them without recent releases: Parsley.js ([#342](https://github.com/kivudesign/caelrik/issues/342)) and Notyf ([#344](https://github.com/kivudesign/caelrik/issues/344)).
